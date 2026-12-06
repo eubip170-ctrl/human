@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -27,10 +27,10 @@ type AgentEvent =
   | { type: "done" };
 
 const SUGGESTIONS = [
-  "Trovami i migliori post su Reddit di questa settimana in tema investimenti",
-  "Di cosa si lamentano gli utenti di r/personalfinance riguardo alle app di budgeting?",
-  "Quali sono i trend di marketing su TikTok di questo mese? Dammi 5 idee di contenuto",
-  "Analizza come parlano di Notion su Reddit e cosa potrebbe sfruttare un competitor",
+  { title: "Post migliori su Reddit", text: "Trovami i migliori post su Reddit di questa settimana in tema investimenti" },
+  { title: "Pain point degli utenti", text: "Di cosa si lamentano gli utenti di r/personalfinance riguardo alle app di budgeting?" },
+  { title: "Trend del mese", text: "Quali sono i trend di marketing su TikTok di questo mese? Dammi 5 idee di contenuto" },
+  { title: "Analisi competitor", text: "Analizza come parlano di Notion su Reddit e cosa potrebbe sfruttare un competitor" },
 ];
 
 const PASSWORD_KEY = "jev-password";
@@ -46,6 +46,14 @@ export default function Home() {
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages]);
+
+  // Il campo di testo cresce con il contenuto, fino a un massimo.
+  useLayoutEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
+  }, [input]);
 
   const updateLast = (fn: (m: Message) => Message) =>
     setMessages((prev) => {
@@ -148,95 +156,134 @@ export default function Home() {
     }
   }
 
+  function newChat() {
+    abortRef.current?.abort();
+    setMessages([]);
+    setInput("");
+    textareaRef.current?.focus();
+  }
+
+  const empty = messages.length === 0;
+
+  const composer = (
+    <form
+      className="composer"
+      onSubmit={(e) => {
+        e.preventDefault();
+        send(input);
+      }}
+    >
+      <textarea
+        ref={textareaRef}
+        value={input}
+        onChange={(e) => setInput(e.target.value)}
+        onKeyDown={onKeyDown}
+        placeholder="Chiedi a Jev…"
+        aria-label="Messaggio per Jev"
+        rows={1}
+        autoFocus
+      />
+      {busy ? (
+        <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Interrompi">
+          <StopIcon />
+        </button>
+      ) : (
+        <button type="submit" className="send" disabled={!input.trim()} aria-label="Invia">
+          <ArrowUpIcon />
+        </button>
+      )}
+    </form>
+  );
+
   return (
-    <main className="app">
-      <header className="header">
+    <div className="app">
+      <header className="topbar">
         <div className="brand">
-          <span className="logo">J</span>
-          <div>
-            <h1>Jev</h1>
-            <p>Agente marketing · web + Reddit</p>
-          </div>
+          <span className="logo" aria-hidden>
+            J
+          </span>
+          <span className="brand-name">Jev</span>
+          <span className="brand-tag">Agente marketing</span>
         </div>
-        {messages.length > 0 && (
-          <button className="ghost" onClick={() => setMessages([])} disabled={busy}>
-            Nuova chat
+        {!empty && (
+          <button className="icon-button" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
+            <PencilIcon />
+            <span>Nuova chat</span>
           </button>
         )}
       </header>
 
-      <section className="thread">
-        {messages.length === 0 ? (
-          <div className="empty">
-            <h2>Ciao, sono Jev 👋</h2>
-            <p>Cerco sul web e su Reddit per te: trend, discussioni, competitor, idee di contenuto.</p>
-            <div className="suggestions">
-              {SUGGESTIONS.map((s) => (
-                <button key={s} onClick={() => send(s)}>
-                  {s}
-                </button>
-              ))}
-            </div>
+      {empty ? (
+        <main className="welcome">
+          <h1>Cosa vuoi scoprire oggi?</h1>
+          <p className="welcome-sub">Cerco sul web e su Reddit, faccio valutare i contenuti a Jev e ti preparo spunti di marketing.</p>
+          {composer}
+          <div className="suggestions">
+            {SUGGESTIONS.map((s) => (
+              <button key={s.title} onClick={() => send(s.text)}>
+                <strong>{s.title}</strong>
+                <span>{s.text}</span>
+              </button>
+            ))}
           </div>
-        ) : (
-          messages.map((m, i) => (
-            <MessageView key={i} message={m} live={busy && i === messages.length - 1} />
-          ))
-        )}
-        <div ref={bottomRef} />
-      </section>
-
-      <form
-        className="composer"
-        onSubmit={(e) => {
-          e.preventDefault();
-          send(input);
-        }}
-      >
-        <textarea
-          ref={textareaRef}
-          value={input}
-          onChange={(e) => setInput(e.target.value)}
-          onKeyDown={onKeyDown}
-          placeholder="Chiedi a Jev… (es. i post più votati su r/investing questo mese)"
-          rows={1}
-          autoFocus
-        />
-        {busy ? (
-          <button type="button" className="stop" onClick={() => abortRef.current?.abort()}>
-            Stop
-          </button>
-        ) : (
-          <button type="submit" disabled={!input.trim()}>
-            Invia
-          </button>
-        )}
-      </form>
-    </main>
+        </main>
+      ) : (
+        <>
+          <main className="thread">
+            {messages.map((m, i) => (
+              <MessageView key={i} message={m} live={busy && i === messages.length - 1} />
+            ))}
+            <div ref={bottomRef} className="bottom-spacer" />
+          </main>
+          <footer className="dock">
+            {composer}
+            <p className="disclaimer">Jev può sbagliare: controlla sempre le fonti prima di usarle.</p>
+          </footer>
+        </>
+      )}
+    </div>
   );
 }
 
 function MessageView({ message, live }: { message: Message; live: boolean }) {
+  const [copied, setCopied] = useState(false);
+
   if (message.role === "user") {
-    return <div className="msg user">{message.content}</div>;
+    return (
+      <div className="row user">
+        <div className="bubble">{message.content}</div>
+      </div>
+    );
   }
 
   const steps = message.steps ?? [];
   const sources = message.sources ?? [];
 
+  async function copy() {
+    await navigator.clipboard.writeText(message.content);
+    setCopied(true);
+    setTimeout(() => setCopied(false), 1500);
+  }
+
   return (
-    <div className="msg assistant">
+    <div className="row assistant">
       {steps.length > 0 && (
         <details className="steps" open={live}>
           <summary>
-            {live ? <span className="spinner" /> : "✓"} {steps.length} {steps.length === 1 ? "azione" : "azioni"}
-            {live && <span className="current"> · {steps[steps.length - 1]}</span>}
+            {live ? (
+              <span className="shimmer">{steps[steps.length - 1]}</span>
+            ) : (
+              <span>
+                {steps.length} {steps.length === 1 ? "azione eseguita" : "azioni eseguite"}
+              </span>
+            )}
+            <ChevronIcon />
           </summary>
-          <ul>
+          <ol>
             {steps.map((s, i) => (
               <li key={i}>{s}</li>
             ))}
-          </ul>
+          </ol>
         </details>
       )}
 
@@ -245,32 +292,102 @@ function MessageView({ message, live }: { message: Message; live: boolean }) {
           <ReactMarkdown
             remarkPlugins={[remarkGfm]}
             components={{
-              a: (props) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+              a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noopener noreferrer" />,
+              table: ({ node: _node, ...props }) => (
+                <div className="table-wrap">
+                  <table {...props} />
+                </div>
+              ),
             }}
           >
             {message.content}
           </ReactMarkdown>
         </div>
       ) : (
-        live && steps.length === 0 && <div className="thinking"><span className="spinner" /> Jev sta pensando…</div>
+        live && steps.length === 0 && <div className="shimmer thinking">Sto pensando…</div>
       )}
 
-      {message.error && <div className="error">⚠️ {message.error}</div>}
+      {message.error && <div className="error">{message.error}</div>}
 
-      {sources.length > 0 && !live && (
+      {!live && sources.length > 0 && (
         <details className="sources">
-          <summary>Fonti web ({sources.length})</summary>
-          <ol>
+          <summary>
+            Fonti · {sources.length}
+            <ChevronIcon />
+          </summary>
+          <div className="source-list">
             {sources.map((s) => (
-              <li key={s.url}>
-                <a href={s.url} target="_blank" rel="noopener noreferrer">
-                  {s.title || s.url}
-                </a>
-              </li>
+              <a key={s.url} href={s.url} target="_blank" rel="noopener noreferrer" title={s.url}>
+                <span className="source-host">{host(s.url)}</span>
+                <span className="source-title">{s.title || s.url}</span>
+              </a>
             ))}
-          </ol>
+          </div>
         </details>
+      )}
+
+      {!live && message.content && (
+        <div className="actions">
+          <button className="icon-button small" onClick={copy} aria-label="Copia risposta" title="Copia">
+            {copied ? <CheckIcon /> : <CopyIcon />}
+            <span>{copied ? "Copiato" : "Copia"}</span>
+          </button>
+        </div>
       )}
     </div>
   );
 }
+
+function host(url: string) {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return url;
+  }
+}
+
+/* Icone (SVG inline, nessuna dipendenza) */
+
+const iconProps = {
+  width: 18,
+  height: 18,
+  viewBox: "0 0 24 24",
+  fill: "none",
+  stroke: "currentColor",
+  strokeWidth: 2,
+  strokeLinecap: "round" as const,
+  strokeLinejoin: "round" as const,
+  "aria-hidden": true,
+};
+
+const ArrowUpIcon = () => (
+  <svg {...iconProps}>
+    <path d="M12 19V5M5 12l7-7 7 7" />
+  </svg>
+);
+const StopIcon = () => (
+  <svg {...iconProps} fill="currentColor" stroke="none">
+    <rect x="7" y="7" width="10" height="10" rx="2" />
+  </svg>
+);
+const PencilIcon = () => (
+  <svg {...iconProps}>
+    <path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+  </svg>
+);
+const ChevronIcon = () => (
+  <svg {...iconProps} width={14} height={14} className="chevron">
+    <path d="m9 18 6-6-6-6" />
+  </svg>
+);
+const CopyIcon = () => (
+  <svg {...iconProps} width={15} height={15}>
+    <rect x="9" y="9" width="13" height="13" rx="2" />
+    <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+const CheckIcon = () => (
+  <svg {...iconProps} width={15} height={15}>
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);

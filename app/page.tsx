@@ -35,6 +35,56 @@ const SUGGESTIONS = [
 
 const PASSWORD_KEY = "jev-password";
 
+// Evento non standard di Chrome/Edge/Android per proporre l'installazione.
+interface InstallPromptEvent extends Event {
+  prompt: () => Promise<void>;
+  userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
+}
+
+/** Gestisce l'installazione come app: prompt nativo dove esiste, istruzioni su iPhone/iPad. */
+function useInstall() {
+  const [prompt, setPrompt] = useState<InstallPromptEvent | null>(null);
+  const [iosHint, setIosHint] = useState(false);
+  const [showIosHelp, setShowIosHelp] = useState(false);
+
+  useEffect(() => {
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+
+    const standalone =
+      window.matchMedia("(display-mode: standalone)").matches ||
+      (navigator as Navigator & { standalone?: boolean }).standalone === true;
+    if (standalone) return;
+
+    const ua = navigator.userAgent;
+    const isIos = /iPhone|iPad|iPod/.test(ua) || (ua.includes("Macintosh") && navigator.maxTouchPoints > 1);
+    if (isIos) setIosHint(true);
+
+    const onPrompt = (e: Event) => {
+      e.preventDefault();
+      setPrompt(e as InstallPromptEvent);
+    };
+    const onInstalled = () => setPrompt(null);
+    window.addEventListener("beforeinstallprompt", onPrompt);
+    window.addEventListener("appinstalled", onInstalled);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onPrompt);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
+  }, []);
+
+  const available = Boolean(prompt) || iosHint;
+  async function install() {
+    if (prompt) {
+      await prompt.prompt();
+      await prompt.userChoice.catch(() => null);
+      setPrompt(null);
+    } else if (iosHint) {
+      setShowIosHelp(true);
+    }
+  }
+  return { available, install, showIosHelp, closeIosHelp: () => setShowIosHelp(false) };
+}
+
 export default function Home() {
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
@@ -42,6 +92,7 @@ export default function Home() {
   const abortRef = useRef<AbortController | null>(null);
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const installer = useInstall();
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -205,13 +256,43 @@ export default function Home() {
           <span className="brand-name">Jev</span>
           <span className="brand-tag">Agente marketing</span>
         </div>
-        {!empty && (
-          <button className="icon-button" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
-            <PencilIcon />
-            <span>Nuova chat</span>
-          </button>
-        )}
+        <div className="topbar-actions">
+          {installer.available && (
+            <button className="icon-button" onClick={installer.install} aria-label="Installa l'app" title="Installa l'app">
+              <DownloadIcon />
+              <span>Installa app</span>
+            </button>
+          )}
+          {!empty && (
+            <button className="icon-button" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
+              <PencilIcon />
+              <span>Nuova chat</span>
+            </button>
+          )}
+        </div>
       </header>
+
+      {installer.showIosHelp && (
+        <div className="sheet-backdrop" onClick={installer.closeIosHelp}>
+          <div className="sheet" role="dialog" aria-label="Installa Jev" onClick={(e) => e.stopPropagation()}>
+            <h2>Installa Jev su iPhone o iPad</h2>
+            <ol>
+              <li>
+                Tocca il pulsante <strong>Condividi</strong> <ShareIcon /> nella barra di Safari.
+              </li>
+              <li>
+                Scegli <strong>Aggiungi alla schermata Home</strong>.
+              </li>
+              <li>
+                Tocca <strong>Aggiungi</strong>: Jev comparirà tra le tue app.
+              </li>
+            </ol>
+            <button className="sheet-close" onClick={installer.closeIosHelp}>
+              Ho capito
+            </button>
+          </div>
+        </div>
+      )}
 
       {empty ? (
         <main className="welcome">
@@ -368,6 +449,16 @@ const ArrowUpIcon = () => (
 const StopIcon = () => (
   <svg {...iconProps} fill="currentColor" stroke="none">
     <rect x="7" y="7" width="10" height="10" rx="2" />
+  </svg>
+);
+const DownloadIcon = () => (
+  <svg {...iconProps}>
+    <path d="M12 3v12M7 10l5 5 5-5M5 21h14" />
+  </svg>
+);
+const ShareIcon = () => (
+  <svg {...iconProps} width={16} height={16} style={{ verticalAlign: "-2px" }}>
+    <path d="M12 3v13M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
   </svg>
 );
 const PencilIcon = () => (

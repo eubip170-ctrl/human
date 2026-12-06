@@ -125,6 +125,11 @@ button:disabled {
   font-size: 14px;
 }
 
+.topbar-actions {
+  display: flex;
+  gap: 8px;
+}
+
 .icon-button {
   display: inline-flex;
   align-items: center;
@@ -530,7 +535,7 @@ details[open] > summary .chevron {
   width: 100%;
   max-width: var(--column);
   margin: 0 auto;
-  padding: 8px 16px 10px;
+  padding: 8px 16px calc(10px + env(safe-area-inset-bottom));
   background: linear-gradient(to bottom, transparent, var(--bg) 22%);
 }
 
@@ -590,6 +595,56 @@ details[open] > summary .chevron {
   text-align: center;
   color: var(--muted);
   font-size: 12px;
+}
+
+/* ------------------------------------------------------------------ */
+/* Istruzioni di installazione (iPhone/iPad)                           */
+/* ------------------------------------------------------------------ */
+
+.sheet-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.sheet {
+  width: 100%;
+  max-width: 480px;
+  margin: 0 8px calc(8px + env(safe-area-inset-bottom));
+  padding: 20px 22px 16px;
+  border-radius: 20px;
+  background: var(--bg);
+  box-shadow: var(--shadow);
+}
+
+.sheet h2 {
+  margin: 0 0 10px;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+.sheet ol {
+  margin: 0 0 16px;
+  padding-left: 20px;
+  color: var(--text-soft);
+}
+
+.sheet li {
+  margin: 6px 0;
+}
+
+.sheet-close {
+  width: 100%;
+  padding: 11px;
+  border: none;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-text);
+  font-weight: 600;
 }
 
 /* ------------------------------------------------------------------ */

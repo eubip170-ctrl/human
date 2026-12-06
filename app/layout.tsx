@@ -4,6 +4,10 @@ import "./globals.css";
 export const metadata: Metadata = {
   title: "Jev · Agente Marketing",
   description: "Agente di marketing con accesso al web e a Reddit",
+  applicationName: "Jev",
+  // iPhone e iPad: "Aggiungi alla schermata Home" apre Jev a tutto schermo.
+  appleWebApp: { capable: true, title: "Jev", statusBarStyle: "default" },
+  icons: { apple: "/apple-touch-icon.png" },
 };
 
 export const viewport: Viewport = {

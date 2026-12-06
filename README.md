@@ -1,6 +1,6 @@
 # Jev · Agente marketing con accesso al web
 
-Jev è un agente di marketing in chat, pronto da deployare su Vercel. Cerca sul web e su Reddit al posto tuo e ti restituisce risultati con link, tabelle e spunti di marketing.
+Jev è un agente di marketing in chat, pronto da deployare su Vercel. Cerca sul web e su Reddit al posto tuo, fa valutare e ordinare i contenuti trovati da **Jev di TypeSafe AI** e ti restituisce classifiche con link, punteggi e spunti di marketing.
 
 Esempi di richieste:
 
@@ -12,11 +12,15 @@ Esempi di richieste:
 ## Come funziona
 
 - **Next.js (App Router) + TypeScript**: interfaccia chat in `app/page.tsx`, API in streaming in `app/api/chat/route.ts`.
-- **OpenAI GPT-6 Luna** (Responses API) come cervello dell'agente (`lib/agent.ts`), con questi strumenti:
+- Due modelli con ruoli diversi:
+  - **OpenAI GPT-6 Luna** (Responses API) conduce la ricerca, sceglie gli strumenti e scrive le risposte (`lib/agent.ts`).
+  - **Jev di TypeSafe AI** è un modello di decisione: non scrive testo, ma restituisce valutazioni calibrate. Jev lo usa per dare a ogni contenuto trovato punteggi di rilevanza ed engagement, sentiment, tipo di contenuto e probabilità di pain point, e per ordinarli (`lib/jev.ts`).
+- Gli strumenti a disposizione di Luna:
   - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
   - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura e c'è la chiave Tavily, ripiega su Tavily Extract. Rifiuta indirizzi interni e localhost.
+  - `jev_rank`: manda fino a 15 contenuti a Jev e riceve la classifica con i punteggi. Si attiva con `TYPESAFE_API_KEY`.
   - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
-- L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Reddit · r/investing · top (settimana)", "Web · cerco …") e le fonti consultate.
+- L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Web · cerco …", "Jev · valuto 12 contenuti") e le fonti consultate.
 
 ## Avvio in locale
 
@@ -28,7 +32,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Compila `.env.local` (almeno `OPENAI_API_KEY`), poi:
+Compila `.env.local` (almeno `OPENAI_API_KEY` e `TYPESAFE_API_KEY`), poi:
 
 ```bash
 npm run dev
@@ -44,16 +48,18 @@ Apri http://localhost:3000.
 | Variabile | Obbligatoria | Descrizione |
 |---|---|---|
 | `OPENAI_API_KEY` | sì | Chiave API da [platform.openai.com](https://platform.openai.com/api-keys) |
+| `TYPESAFE_API_KEY` | sì | La tua chiave Jev, dalla console TypeSafe (sezione API Keys) |
 | `TAVILY_API_KEY` | consigliata | Ricerca web gratuita: 1.000 ricerche/mese senza carta di credito (vedi sotto) |
 | `SEARXNG_BASE_URL` / `SEARXNG_AUTH_HEADER` | no | La tua istanza SearXNG, se ne hai una (vedi sotto) |
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | no | Solo se hai già un'app Reddit approvata (vedi sotto) |
 | `REDDIT_USER_AGENT` | no | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
 | `JEV_ACCESS_PASSWORD` | consigliata | Protegge l'app con una password, così nessun altro consuma i tuoi crediti API |
-| `JEV_MODEL` | no | Modello OpenAI (default `gpt-6-luna`) |
+| `OPENAI_MODEL` | no | Modello OpenAI (default `gpt-6-luna`) |
+| `JEV_MODEL` | no | Versione di Jev (default `jev-latest`; es. `jev-1.14.0` per fissarla) |
 | `JEV_MAX_WEB_SEARCHES` | no | Ricerche web massime per domanda (default 8) |
 | `JEV_MAX_PAGE_READS` | no | Pagine lette massime per domanda (default 6) |
 | `JEV_MAX_PAGE_CHARS` | no | Caratteri massimi passati al modello per pagina (default 20000) |
-| `JEV_REASONING_EFFORT` | no | `none` / `low` / `medium` / `high` / `xhigh` / `max` (default `low`): più alto = ragionamento più accurato ma più lento e costoso |
+| `OPENAI_REASONING_EFFORT` | no | `none` / `low` / `medium` / `high` / `xhigh` / `max` (default `low`): più alto = ragionamento più accurato ma più lento e costoso |
 
 3. Fai il deploy (o rifallo dopo aver aggiunto le variabili).
 
@@ -80,7 +86,7 @@ Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gra
 
 Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Jev. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi, se hai la chiave Tavily, Jev prova con Tavily Extract (1 credito ogni 5 pagine).
 
-Nota: ricerche e letture sono gratuite, ma il modello GPT-6 Luna che ragiona e scrive le risposte si paga a token con la tua chiave OpenAI (circa 0,10 $ per milione di token in input e 0,50 $ in output).
+Nota: ricerche e letture sono gratuite. Si pagano i due modelli: GPT-6 Luna a token con la tua chiave OpenAI (circa 0,10 $ per milione di token in input e 0,50 $ in output) e Jev secondo il tuo piano TypeSafe (una richiesta per ogni contenuto valutato).
 
 ### Reddit
 

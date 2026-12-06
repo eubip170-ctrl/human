@@ -1,0 +1,90 @@
+import Anthropic from "@anthropic-ai/sdk";
+import { timingSafeEqual } from "node:crypto";
+import { z } from "zod";
+import { runJev, type AgentEvent } from "@/lib/agent";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+// Le ricerche multi-step possono richiedere qualche minuto.
+export const maxDuration = 300;
+
+const Body = z.object({
+  messages: z
+    .array(
+      z.object({
+        role: z.enum(["user", "assistant"]),
+        content: z.string().max(40_000),
+      }),
+    )
+    .min(1)
+    .max(60),
+});
+
+function passwordOk(req: Request): boolean {
+  const expected = process.env.JEV_ACCESS_PASSWORD;
+  if (!expected) return true;
+  const given = req.headers.get("x-jev-password") ?? "";
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+function describeError(err: unknown): string {
+  if (err instanceof Anthropic.AuthenticationError) return "Chiave API Anthropic non valida o mancante (ANTHROPIC_API_KEY).";
+  if (err instanceof Anthropic.RateLimitError) return "Limite di richieste Anthropic raggiunto, riprova tra poco.";
+  if (err instanceof Anthropic.BadRequestError) return `Richiesta non valida: ${err.message}`;
+  if (err instanceof Anthropic.APIError) return `Errore API (${err.status ?? "rete"}): ${err.message}`;
+  return err instanceof Error ? err.message : "Errore sconosciuto";
+}
+
+export async function POST(req: Request) {
+  if (!passwordOk(req)) {
+    return Response.json({ error: "Password errata" }, { status: 401 });
+  }
+
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return Response.json({ error: "Formato della richiesta non valido" }, { status: 400 });
+  }
+
+  const history = parsed.data.messages.filter((m) => m.content.trim() !== "");
+  if (history.length === 0 || history[0].role !== "user" || history.at(-1)!.role !== "user") {
+    return Response.json({ error: "La conversazione deve iniziare e finire con un messaggio utente" }, { status: 400 });
+  }
+
+  const encoder = new TextEncoder();
+  const stream = new ReadableStream<Uint8Array>({
+    async start(controller) {
+      const emit = (event: AgentEvent) => {
+        try {
+          controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
+        } catch {
+          // il client ha chiuso la connessione
+        }
+      };
+      try {
+        await runJev(history, emit, req.signal);
+      } catch (err) {
+        if (!req.signal.aborted) {
+          console.error("[jev]", err);
+          emit({ type: "error", message: describeError(err) });
+        }
+      } finally {
+        emit({ type: "done" });
+        try {
+          controller.close();
+        } catch {
+          // già chiuso
+        }
+      }
+    },
+  });
+
+  return new Response(stream, {
+    headers: {
+      "Content-Type": "application/x-ndjson; charset=utf-8",
+      "Cache-Control": "no-cache, no-transform",
+      "X-Accel-Buffering": "no",
+    },
+  });
+}

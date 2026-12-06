@@ -1,0 +1,324 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type {
+  BetaContentBlock,
+  BetaMessage,
+  BetaMessageParam,
+  BetaToolResultBlockParam,
+  BetaToolUnion,
+  BetaToolUseBlock,
+} from "@anthropic-ai/sdk/resources/beta/messages/messages";
+import { z } from "zod";
+import { getPostComments, getTopPosts, searchPosts } from "./reddit";
+
+const MODEL = process.env.JEV_MODEL || "claude-opus-5-5";
+const EFFORT = (process.env.JEV_EFFORT || "medium") as "low" | "medium" | "high" | "xhigh" | "max";
+const MAX_ITERATIONS = 15;
+
+const client = new Anthropic();
+
+/* ------------------------------------------------------------------ */
+/* Eventi inviati al browser (NDJSON)                                  */
+/* ------------------------------------------------------------------ */
+
+export type AgentEvent =
+  | { type: "text"; text: string }
+  | { type: "status"; label: string }
+  | { type: "sources"; sources: { title: string; url: string }[] }
+  | { type: "error"; message: string }
+  | { type: "done" };
+
+export interface ChatTurn {
+  role: "user" | "assistant";
+  content: string;
+}
+
+/* ------------------------------------------------------------------ */
+/* Prompt di sistema                                                   */
+/* ------------------------------------------------------------------ */
+
+const SYSTEM_PROMPT = `Sei Jev, un agente di marketing con accesso al web. Lavori per un marketer che ti usa per ricerca di trend, social listening, analisi dei competitor, idee di contenuto e copywriting.
+
+Cosa sai fare:
+- Trovare i post e le discussioni migliori su Reddit (strumenti reddit_*): usali sempre quando la richiesta riguarda Reddit, perché restituiscono punteggi, numero di commenti e link reali.
+- Cercare sul web (web_search) notizie, articoli, trend, competitor, prezzi, statistiche.
+- Leggere una pagina specifica (web_fetch) quando serve il contenuto completo di un URL già emerso nella conversazione.
+
+Come lavori:
+- Scegli tu gli strumenti e combinali: ad esempio, per "i migliori post su Reddit sugli investimenti" interroga più subreddit pertinenti (r/investing, r/stocks, r/personalfinance, r/eupersonalfinance, r/ItaliaPersonalFinance, ecc.), poi ordina per rilevanza e punteggio.
+- Non inventare mai post, numeri, citazioni o link: riporta solo ciò che gli strumenti hanno restituito. Se uno strumento fallisce, dillo e prova un'alternativa (es. web_search con "site:reddit.com").
+- Ogni post o fonte citata deve avere il suo link.
+- Per classifiche di post usa una tabella markdown (titolo con link, subreddit, punteggio, commenti, data) seguita da un breve riassunto di cosa dicono i post più interessanti.
+- Chiudi con una sezione "💡 Spunti di marketing": temi ricorrenti, pain point, linguaggio usato dal pubblico, idee di contenuto o hook pronti da usare.
+- Sui temi finanziari riporti cosa dice la community senza presentarlo come consulenza d'investimento.
+- Rispondi nella lingua dell'utente (di default italiano), in modo chiaro e conciso.`;
+
+/* ------------------------------------------------------------------ */
+/* Strumenti                                                           */
+/* ------------------------------------------------------------------ */
+
+const timeframe = z.enum(["hour", "day", "week", "month", "year", "all"]);
+
+const TopPostsInput = z.object({
+  subreddit: z.string().min(2).max(23),
+  sort: z.enum(["top", "hot", "new", "rising"]).default("top"),
+  timeframe: timeframe.default("week"),
+  limit: z.number().int().min(1).max(50).default(15),
+});
+
+const SearchInput = z.object({
+  query: z.string().min(1).max(300),
+  subreddit: z.string().min(2).max(23).optional(),
+  sort: z.enum(["relevance", "top", "new", "comments"]).default("top"),
+  timeframe: timeframe.default("month"),
+  limit: z.number().int().min(1).max(50).default(15),
+});
+
+const CommentsInput = z.object({
+  post_id: z.string().min(4).max(14),
+  limit: z.number().int().min(1).max(30).default(10),
+});
+
+const TIMEFRAME_SCHEMA = {
+  type: "string",
+  enum: ["hour", "day", "week", "month", "year", "all"],
+  description: "Finestra temporale: hour, day, week, month, year, all.",
+} as const;
+
+const TOOLS: BetaToolUnion[] = [
+  {
+    type: "web_search_20260318",
+    name: "web_search",
+    max_uses: 8,
+  },
+  {
+    type: "web_fetch_20260318",
+    name: "web_fetch",
+    max_uses: 6,
+    max_content_tokens: 20000,
+  },
+  {
+    name: "reddit_top_posts",
+    description:
+      "Restituisce i post di un subreddit ordinati per top/hot/new/rising, con punteggio, numero di commenti, data, link ed estratto del testo. Usalo per trovare i post migliori di una community.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        subreddit: { type: "string", description: "Nome del subreddit senza 'r/', es. 'investing'." },
+        sort: { type: "string", enum: ["top", "hot", "new", "rising"], description: "Ordinamento. Default: top." },
+        timeframe: { ...TIMEFRAME_SCHEMA, description: "Solo per sort=top. Default: week." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Numero di post (default 15)." },
+      },
+      required: ["subreddit"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "reddit_search",
+    description:
+      "Cerca post su Reddit per parole chiave, su tutto Reddit o dentro un subreddit. Usalo per trovare discussioni su un tema, un brand, un prodotto o un competitor.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        query: { type: "string", description: "Parole chiave da cercare." },
+        subreddit: { type: "string", description: "Facoltativo: limita la ricerca a questo subreddit (senza 'r/')." },
+        sort: { type: "string", enum: ["relevance", "top", "new", "comments"], description: "Default: top." },
+        timeframe: { ...TIMEFRAME_SCHEMA, description: "Default: month." },
+        limit: { type: "integer", minimum: 1, maximum: 50, description: "Numero di post (default 15)." },
+      },
+      required: ["query"],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: "reddit_post_comments",
+    description:
+      "Legge un post Reddit (testo completo) e i suoi commenti più votati. Usalo per capire cosa pensa davvero la community di un post specifico.",
+    eager_input_streaming: true,
+    input_schema: {
+      type: "object",
+      properties: {
+        post_id: { type: "string", description: "ID del post (campo 'id' restituito dagli altri strumenti reddit)." },
+        limit: { type: "integer", minimum: 1, maximum: 30, description: "Numero di commenti (default 10)." },
+      },
+      required: ["post_id"],
+      additionalProperties: false,
+    },
+  },
+];
+
+const TIMEFRAME_LABEL: Record<string, string> = {
+  hour: "ultima ora",
+  day: "oggi",
+  week: "settimana",
+  month: "mese",
+  year: "anno",
+  all: "di sempre",
+};
+
+/** Esegue uno strumento custom. Restituisce sempre un tool_result (errori inclusi). */
+async function runCustomTool(
+  block: BetaToolUseBlock,
+  emit: (e: AgentEvent) => void,
+): Promise<BetaToolResultBlockParam> {
+  const fail = (message: string): BetaToolResultBlockParam => ({
+    type: "tool_result",
+    tool_use_id: block.id,
+    is_error: true,
+    content: message,
+  });
+
+  try {
+    let result: unknown;
+    switch (block.name) {
+      case "reddit_top_posts": {
+        const parsed = TopPostsInput.safeParse(block.input);
+        if (!parsed.success) return fail(`INVALID_INPUT: ${parsed.error.message}`);
+        const i = parsed.data;
+        emit({
+          type: "status",
+          label: `Reddit · r/${i.subreddit.replace(/^\/?r\//i, "")} · ${i.sort}${i.sort === "top" ? ` (${TIMEFRAME_LABEL[i.timeframe]})` : ""}`,
+        });
+        result = await getTopPosts(i);
+        break;
+      }
+      case "reddit_search": {
+        const parsed = SearchInput.safeParse(block.input);
+        if (!parsed.success) return fail(`INVALID_INPUT: ${parsed.error.message}`);
+        const i = parsed.data;
+        emit({
+          type: "status",
+          label: `Reddit · cerco "${i.query}"${i.subreddit ? ` in r/${i.subreddit.replace(/^\/?r\//i, "")}` : ""}`,
+        });
+        result = await searchPosts(i);
+        break;
+      }
+      case "reddit_post_comments": {
+        const parsed = CommentsInput.safeParse(block.input);
+        if (!parsed.success) return fail(`INVALID_INPUT: ${parsed.error.message}`);
+        emit({ type: "status", label: "Reddit · leggo i commenti del post" });
+        result = await getPostComments(parsed.data);
+        break;
+      }
+      default:
+        return fail(`Strumento sconosciuto: ${block.name}`);
+    }
+    return { type: "tool_result", tool_use_id: block.id, content: JSON.stringify(result) };
+  } catch (err) {
+    const message = err instanceof Error ? err.message : String(err);
+    emit({ type: "status", label: `⚠️ ${message}` });
+    return fail(message);
+  }
+}
+
+/** Notifica al browser l'avanzamento degli strumenti lato server e le fonti trovate. */
+function reportBlock(block: BetaContentBlock, emit: (e: AgentEvent) => void) {
+  if (block.type === "server_tool_use") {
+    const input = (block.input ?? {}) as Record<string, unknown>;
+    if (block.name === "web_search" && typeof input.query === "string") {
+      emit({ type: "status", label: `Web · cerco "${input.query}"` });
+    } else if (block.name === "web_fetch" && typeof input.url === "string") {
+      emit({ type: "status", label: `Web · leggo ${input.url}` });
+    }
+  } else if (block.type === "web_search_tool_result") {
+    // In caso di errore `content` è un oggetto, altrimenti una lista di risultati.
+    if (Array.isArray(block.content)) {
+      emit({
+        type: "sources",
+        sources: block.content.map((r) => ({ title: r.title, url: r.url })),
+      });
+    }
+  } else if (block.type === "fallback") {
+    emit({ type: "status", label: `Risposta proseguita con ${block.to.model}` });
+  }
+}
+
+/* ------------------------------------------------------------------ */
+/* Loop dell'agente                                                    */
+/* ------------------------------------------------------------------ */
+
+export async function runJev(
+  history: ChatTurn[],
+  emit: (e: AgentEvent) => void,
+  signal: AbortSignal,
+): Promise<void> {
+  // La cronologia tra un turno e l'altro viaggia come solo testo: niente blocchi
+  // di thinking da far combaciare, e i risultati di ricerca vecchi non pesano sui token.
+  const messages: BetaMessageParam[] = history.map((t) => ({ role: t.role, content: t.content }));
+
+  const today = new Date().toLocaleDateString("it-IT", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "Europe/Rome",
+  });
+
+  let consecutiveStreamFailures = 0;
+
+  for (let iteration = 0; iteration < MAX_ITERATIONS; iteration++) {
+    const stream = client.beta.messages.stream(
+      {
+        model: MODEL,
+        max_tokens: 64000,
+        system: `${SYSTEM_PROMPT}\n\nData di oggi: ${today}.`,
+        tools: TOOLS,
+        messages,
+        output_config: { effort: EFFORT },
+        cache_control: { type: "ephemeral" },
+        // Se il modello declina, l'API riprova sul modello di fallback consigliato.
+        betas: ["server-side-fallback-2026-07-01"],
+        fallbacks: "default",
+      },
+      { signal },
+    );
+
+    stream.on("text", (delta) => emit({ type: "text", text: delta }));
+    stream.on("contentBlock", (block) => reportBlock(block, emit));
+
+    let message: BetaMessage;
+    try {
+      message = await stream.finalMessage();
+      consecutiveStreamFailures = 0;
+    } catch (err) {
+      // Errori API (auth, rate limit, ...) e abort vanno propagati; un input JSON
+      // illeggibile o una connessione caduta a metà si riprovano un paio di volte.
+      if (err instanceof Anthropic.APIError || signal.aborted || consecutiveStreamFailures++ >= 2) {
+        throw err;
+      }
+      emit({ type: "status", label: "Connessione interrotta, riprovo…" });
+      continue;
+    }
+
+    if (message.stop_reason === "refusal") {
+      emit({ type: "error", message: "Jev non può rispondere a questa richiesta." });
+      return;
+    }
+
+    if (message.stop_reason === "pause_turn") {
+      // Uno strumento lato server ha bisogno di più tempo: rimandiamo il turno così com'è.
+      messages.push({ role: "assistant", content: message.content });
+      continue;
+    }
+
+    const toolUses = message.content.filter(
+      (b): b is BetaToolUseBlock => b.type === "tool_use",
+    );
+    if (toolUses.length === 0) return; // end_turn o altro stop finale
+
+    if (message.stop_reason === "max_tokens") {
+      emit({ type: "error", message: "Risposta troncata: limite di token raggiunto." });
+      return;
+    }
+
+    messages.push({ role: "assistant", content: message.content });
+    const results = await Promise.all(toolUses.map((b) => runCustomTool(b, emit)));
+    // Tutti i tool_result in un unico messaggio utente.
+    messages.push({ role: "user", content: results });
+    // Separa il testo scritto prima degli strumenti da quello che verrà dopo.
+    if (message.content.some((b) => b.type === "text")) emit({ type: "text", text: "\n\n" });
+  }
+
+  emit({ type: "error", message: "Ho raggiunto il numero massimo di passaggi per questa richiesta." });
+}

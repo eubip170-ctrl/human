@@ -1,7 +1,7 @@
 import OpenAI from "openai";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
-import { runJev, type AgentEvent } from "@/lib/agent";
+import type { AgentEvent } from "@/lib/agent";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -30,6 +30,9 @@ function passwordOk(req: Request): boolean {
 }
 
 function describeError(err: unknown): string {
+  if (err instanceof Error && /Missing credentials|OPENAI_API_KEY/.test(err.message)) {
+    return "Manca la chiave OpenAI: aggiungi OPENAI_API_KEY nelle variabili d'ambiente di Vercel e rifai il deploy.";
+  }
   if (err instanceof OpenAI.AuthenticationError) return "Chiave API OpenAI non valida o mancante (OPENAI_API_KEY).";
   if (err instanceof OpenAI.RateLimitError) return "Limite di richieste o credito OpenAI esaurito, riprova più tardi.";
   if (err instanceof OpenAI.NotFoundError) return `Modello non disponibile per il tuo account: ${err.message}`;
@@ -39,6 +42,16 @@ function describeError(err: unknown): string {
 }
 
 export async function POST(req: Request) {
+  try {
+    return await handle(req);
+  } catch (err) {
+    // Qualunque errore imprevisto torna al browser con un messaggio leggibile, non come 500 muto.
+    console.error("[jev] errore nella route", err);
+    return Response.json({ error: `Errore del server: ${describeError(err)}` }, { status: 500 });
+  }
+}
+
+async function handle(req: Request) {
   if (!passwordOk(req)) {
     return Response.json({ error: "Password errata" }, { status: 401 });
   }
@@ -52,6 +65,9 @@ export async function POST(req: Request) {
   if (history.length === 0 || history[0].role !== "user" || history.at(-1)!.role !== "user") {
     return Response.json({ error: "La conversazione deve iniziare e finire con un messaggio utente" }, { status: 400 });
   }
+
+  // Import dinamico: se un modulo fallisce al caricamento, l'errore arriva al catch qui sopra.
+  const { runJev } = await import("@/lib/agent");
 
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({

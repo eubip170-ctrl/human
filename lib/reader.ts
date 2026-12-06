@@ -1,7 +1,5 @@
 import { lookup } from "node:dns/promises";
 import { isIP } from "node:net";
-import { Readability } from "@mozilla/readability";
-import { JSDOM } from "jsdom";
 
 /**
  * Lettura gratuita di una pagina web: scarica l'HTML dal nostro server e ne
@@ -86,14 +84,16 @@ async function readDirect(rawUrl: string): Promise<PageContent> {
   let text: string;
 
   if (isHtml) {
-    const dom = new JSDOM(body, { url: url.href }); // gli script della pagina non vengono eseguiti
-    try {
-      const article = new Readability(dom.window.document).parse();
-      title = article?.title || dom.window.document.title || null;
-      text = article?.textContent || dom.window.document.body?.textContent || "";
-    } finally {
-      dom.window.close();
-    }
+    // Caricati solo quando servono: un problema in queste librerie non deve bloccare l'intera API.
+    const [{ parseHTML }, { Readability }] = await Promise.all([
+      import("linkedom"),
+      import("@mozilla/readability"),
+    ]);
+    // linkedom costruisce solo il DOM: gli script della pagina non vengono eseguiti.
+    const { document } = parseHTML(body);
+    const article = new Readability(document as unknown as Document).parse();
+    title = article?.title || document.title || null;
+    text = article?.textContent || document.body?.textContent || "";
   } else {
     text = body;
   }

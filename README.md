@@ -16,8 +16,8 @@ Esempi di richieste:
   - **OpenAI GPT-6 Luna** (Responses API) conduce la ricerca, sceglie gli strumenti e scrive le risposte (`lib/agent.ts`).
   - **Jev di TypeSafe AI** è un modello di decisione: non scrive testo, ma restituisce valutazioni calibrate. Jev lo usa per dare a ogni contenuto trovato punteggi di rilevanza ed engagement, sentiment, tipo di contenuto e probabilità di pain point, e per ordinarli (`lib/jev.ts`).
 - Gli strumenti a disposizione di Luna:
-  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
-  - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura e c'è la chiave Tavily, ripiega su Tavily Extract. Rifiuta indirizzi interni e localhost.
+  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite TinyFish, Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
+  - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura o la pagina è generata con JavaScript, ripiega su TinyFish Fetch (browser vero, gratuito) e poi su Tavily Extract. Rifiuta indirizzi interni e localhost.
   - `jev_rank`: manda fino a 15 contenuti a Jev e riceve la classifica con i punteggi. Si attiva con `TYPESAFE_API_KEY`.
   - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
 - L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Web · cerco …", "Jev · valuto 12 contenuti") e le fonti consultate.
@@ -49,7 +49,8 @@ Apri http://localhost:3000.
 |---|---|---|
 | `OPENAI_API_KEY` | sì | Chiave API da [platform.openai.com](https://platform.openai.com/api-keys) |
 | `TYPESAFE_API_KEY` | sì | La tua chiave Jev, dalla console TypeSafe (sezione API Keys) |
-| `TAVILY_API_KEY` | consigliata | Ricerca web gratuita: 1.000 ricerche/mese senza carta di credito (vedi sotto) |
+| `TINYFISH_API_KEY` | consigliata | Ricerca web e lettura pagine gratuite, senza carta di credito (vedi sotto) |
+| `TAVILY_API_KEY` | consigliata | Riserva: 1.000 ricerche/mese gratuite senza carta di credito (vedi sotto) |
 | `SEARXNG_BASE_URL` / `SEARXNG_AUTH_HEADER` | no | La tua istanza SearXNG, se ne hai una (vedi sotto) |
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | no | Solo se hai già un'app Reddit approvata (vedi sotto) |
 | `REDDIT_USER_AGENT` | no | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
@@ -71,8 +72,9 @@ Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. 
 
 Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
 
-1. **Tavily** (`TAVILY_API_KEY`, consigliato): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Jev consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Jev passa al motore successivo.
-2. **SearXNG** (`SEARXNG_BASE_URL`, facoltativo): metamotore open source da ospitare tu, senza costi per ricerca. Serve un piccolo server (es. Oracle Cloud Always Free o una VPS da pochi euro al mese). Avvialo con Docker e abilita il formato JSON in `settings.yml`:
+1. **TinyFish** (`TINYFISH_API_KEY`, consigliato): registrati su https://agent.tinyfish.ai e crea una chiave nella sezione API Keys. Ricerca (Search) e lettura pagine (Fetch) sono gratuite su tutti i piani, senza carta di credito, con limiti di frequenza (decine di ricerche al minuto e un tetto giornaliero di pagine lette). Jev usa solo Search e Fetch: gli altri prodotti TinyFish (Agent, Browser) sono a pagamento e qui non vengono chiamati.
+2. **Tavily** (`TAVILY_API_KEY`, consigliato come riserva): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Jev consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Jev passa al motore successivo.
+3. **SearXNG** (`SEARXNG_BASE_URL`, facoltativo): metamotore open source da ospitare tu, senza costi per ricerca. Serve un piccolo server (es. Oracle Cloud Always Free o una VPS da pochi euro al mese). Avvialo con Docker e abilita il formato JSON in `settings.yml`:
 
    ```yaml
    search:
@@ -82,9 +84,9 @@ Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gra
    ```
 
    Non esporlo senza protezione: mettilo dietro un proxy con password e passa l'header in `SEARXNG_AUTH_HEADER`.
-3. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Jev te lo segnala.
+4. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Jev te lo segnala.
 
-Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Jev. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi, se hai la chiave Tavily, Jev prova con Tavily Extract (1 credito ogni 5 pagine).
+Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Jev. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi Jev prova con TinyFish Fetch (gratuito, apre la pagina in un browser vero) e poi con Tavily Extract (1 credito ogni 5 pagine), se hai le rispettive chiavi.
 
 Nota: ricerche e letture sono gratuite. Si pagano i due modelli: GPT-6 Luna a token con la tua chiave OpenAI (circa 0,10 $ per milione di token in input e 0,50 $ in output) e Jev secondo il tuo piano TypeSafe (una richiesta per ogni contenuto valutato).
 

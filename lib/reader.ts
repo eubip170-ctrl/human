@@ -4,8 +4,9 @@ import { isIP } from "node:net";
 /**
  * Lettura gratuita di una pagina web: scarica l'HTML dal nostro server e ne
  * estrae il testo principale con Mozilla Readability. Se il sito blocca la
- * richiesta e TAVILY_API_KEY è impostata, ripiega su Tavily Extract
- * (1 credito ogni 5 pagine lette).
+ * richiesta o la pagina è generata con JavaScript, ripiega su TinyFish Fetch
+ * (TINYFISH_API_KEY, gratuito, apre la pagina in un browser vero) e poi su
+ * Tavily Extract (TAVILY_API_KEY, 1 credito ogni 5 pagine).
  */
 
 const MAX_BYTES = 3 * 1024 * 1024;
@@ -20,21 +21,28 @@ export interface PageContent {
   text: string;
   truncated: boolean;
   fetched_at: string;
-  via: "direct" | "tavily";
+  via: "direct" | "tinyfish" | "tavily";
 }
 
 export async function readPage(rawUrl: string): Promise<PageContent> {
   try {
     return await readDirect(rawUrl);
   } catch (err) {
-    const key = process.env.TAVILY_API_KEY;
     // Gli URL rifiutati per sicurezza non vanno girati a nessun servizio.
-    if (!key || err instanceof UnsafeUrlError) throw err;
-    try {
-      return await readWithTavily(rawUrl, key);
-    } catch {
-      throw err; // l'errore della lettura diretta è il più utile da mostrare
+    if (err instanceof UnsafeUrlError) throw err;
+    const fallbacks: Array<() => Promise<PageContent>> = [];
+    const tinyfishKey = process.env.TINYFISH_API_KEY;
+    const tavilyKey = process.env.TAVILY_API_KEY;
+    if (tinyfishKey) fallbacks.push(() => readWithTinyfish(rawUrl, tinyfishKey));
+    if (tavilyKey) fallbacks.push(() => readWithTavily(rawUrl, tavilyKey));
+    for (const fallback of fallbacks) {
+      try {
+        return await fallback();
+      } catch (fallbackErr) {
+        console.warn("[jev] lettura di riserva fallita:", fallbackErr instanceof Error ? fallbackErr.message : fallbackErr);
+      }
     }
+    throw err; // l'errore della lettura diretta è il più utile da mostrare
   }
 }
 
@@ -160,6 +168,29 @@ function isPrivateAddress(ip: string): boolean {
   }
   const v6 = ip.toLowerCase();
   return v6 === "::" || v6 === "::1" || /^f[cd]/.test(v6) || /^fe[89ab]/.test(v6);
+}
+
+/* ------------------------------------------------------------------ */
+/* Ripiego: TinyFish Fetch (browser vero, gratuito)                    */
+/* ------------------------------------------------------------------ */
+
+async function readWithTinyfish(rawUrl: string, apiKey: string): Promise<PageContent> {
+  const res = await fetch(process.env.TINYFISH_FETCH_URL || "https://api.fetch.tinyfish.ai", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-API-Key": apiKey },
+    body: JSON.stringify({ urls: [rawUrl], format: "markdown" }),
+    signal: AbortSignal.timeout(60_000),
+  });
+  if (!res.ok) throw new Error(`TinyFish Fetch HTTP ${res.status}`);
+  const data = (await res.json()) as {
+    results?: { url?: string; final_url?: string; title?: string; text?: string }[];
+  };
+  const page = data.results?.[0];
+  // Gli URL non letti finiscono in errors[]: controlliamo il contenuto.
+  if (!page || typeof page.text !== "string" || page.text.trim().length < 200) {
+    throw new Error("TinyFish Fetch non è riuscito a leggere la pagina");
+  }
+  return finish(page.final_url || page.url || rawUrl, page.title || null, page.text.trim(), "tinyfish");
 }
 
 /* ------------------------------------------------------------------ */

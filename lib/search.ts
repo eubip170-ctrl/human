@@ -2,11 +2,13 @@
  * Ricerca web gratuita. I provider vengono provati in quest'ordine, saltando
  * quelli non configurati o che falliscono:
  *
- * 1. Tavily (TAVILY_API_KEY): piano gratuito di 1.000 crediti al mese, senza
- *    carta di credito; ogni ricerca "basic" costa 1 credito. Il più affidabile.
- * 2. SearXNG (SEARXNG_BASE_URL): metamotore open source sulla tua istanza,
+ * 1. TinyFish (TINYFISH_API_KEY): ricerca gratuita senza carta di credito,
+ *    con limiti di frequenza (decine di ricerche al minuto).
+ * 2. Tavily (TAVILY_API_KEY): piano gratuito di 1.000 crediti al mese, senza
+ *    carta di credito; ogni ricerca "basic" costa 1 credito.
+ * 3. SearXNG (SEARXNG_BASE_URL): metamotore open source sulla tua istanza,
  *    nessun costo per ricerca (paghi solo l'eventuale server).
- * 3. DuckDuckGo HTML: nessuna chiave e nessun costo, ma senza API ufficiale e
+ * 4. DuckDuckGo HTML: nessuna chiave e nessun costo, ma senza API ufficiale e
  *    spesso bloccato dagli IP dei server cloud. È l'ultima spiaggia.
  */
 
@@ -20,7 +22,7 @@ export interface SearchResult {
 }
 
 export interface SearchResponse {
-  provider: "tavily" | "searxng" | "duckduckgo";
+  provider: "tinyfish" | "tavily" | "searxng" | "duckduckgo";
   query: string;
   results: SearchResult[];
 }
@@ -35,8 +37,10 @@ export async function webSearch(opts: {
   max_results: number;
 }): Promise<SearchResponse> {
   const providers: Array<[string, () => Promise<SearchResponse>]> = [];
+  const tinyfishKey = process.env.TINYFISH_API_KEY;
   const tavilyKey = process.env.TAVILY_API_KEY;
   const searxngUrl = process.env.SEARXNG_BASE_URL;
+  if (tinyfishKey) providers.push(["TinyFish", () => tinyfishSearch(opts, tinyfishKey)]);
   if (tavilyKey) providers.push(["Tavily", () => tavilySearch(opts, tavilyKey)]);
   if (searxngUrl) providers.push(["SearXNG", () => searxngSearch(opts, searxngUrl)]);
   providers.push(["DuckDuckGo", () => duckDuckGoSearch(opts)]);
@@ -56,6 +60,52 @@ export async function webSearch(opts: {
     }
   }
   throw new Error(`Ricerca web non riuscita (${failures.join("; ")})`);
+}
+
+/* ------------------------------------------------------------------ */
+/* TinyFish (TinySearch)                                               */
+/* ------------------------------------------------------------------ */
+
+const RECENCY_MINUTES: Record<Exclude<SearchTimeRange, "any">, number> = {
+  day: 24 * 60,
+  week: 7 * 24 * 60,
+  month: 30 * 24 * 60,
+  year: 365 * 24 * 60,
+};
+
+async function tinyfishSearch(
+  opts: { query: string; time_range: SearchTimeRange; news: boolean; max_results: number },
+  apiKey: string,
+): Promise<SearchResponse> {
+  const url = new URL(process.env.TINYFISH_SEARCH_URL || "https://api.search.tinyfish.ai");
+  url.searchParams.set("query", opts.query);
+  if (opts.time_range !== "any") url.searchParams.set("recency_minutes", String(RECENCY_MINUTES[opts.time_range]));
+  if (opts.news) url.searchParams.set("domain_type", "news");
+
+  const res = await fetch(url, {
+    headers: { "X-API-Key": apiKey, Accept: "application/json" },
+    signal: AbortSignal.timeout(20_000),
+  });
+  if (res.status === 429) throw new Error("TinyFish: limite di ricerche raggiunto");
+  if (!res.ok) throw new Error(`TinyFish HTTP ${res.status}`);
+
+  // Lettura tollerante: accettiamo i nomi di campo più comuni.
+  const data = (await res.json()) as Record<string, unknown>;
+  const list = (data.results ?? data.data ?? data.items ?? []) as Record<string, unknown>[];
+  const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : undefined);
+  const results: SearchResult[] = [];
+  for (const r of Array.isArray(list) ? list : []) {
+    const link = str(r.url) ?? str(r.link);
+    if (!link) continue;
+    const snippet = str(r.snippet) ?? str(r.description) ?? str(r.content);
+    results.push({
+      title: str(r.title) ?? link,
+      url: link,
+      snippet: snippet ? clip(snippet, 500) : undefined,
+      published: str(r.published_date) ?? str(r.published) ?? str(r.date),
+    });
+  }
+  return { provider: "tinyfish", query: opts.query, results: results.slice(0, opts.max_results) };
 }
 
 /* ------------------------------------------------------------------ */

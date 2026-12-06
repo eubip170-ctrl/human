@@ -17,7 +17,7 @@ const MODEL = process.env.OPENAI_MODEL || "gpt-6-luna";
 const REASONING_EFFORT = (process.env.OPENAI_REASONING_EFFORT || "low") as ReasoningEffort;
 const JEV_ENABLED = Boolean(process.env.TYPESAFE_API_KEY || process.env.TYPESAFE_AI_API_KEY);
 const MAX_ITERATIONS = 15;
-// Tetti per singola domanda: proteggono la quota gratuita di Tavily e i token.
+// Tetti per singola domanda: proteggono le quote gratuite di ricerca e i token.
 const MAX_WEB_SEARCHES = Number(process.env.JEV_MAX_WEB_SEARCHES || 8);
 const MAX_PAGE_READS = Number(process.env.JEV_MAX_PAGE_READS || 6);
 

@@ -1,10 +1,11 @@
 /**
- * Client Reddit minimale.
+ * Client Reddit minimale per l'API OAuth ufficiale (application-only).
  *
- * Se REDDIT_CLIENT_ID e REDDIT_CLIENT_SECRET sono impostate usa l'API OAuth
- * ufficiale (application-only), altrimenti ripiega sugli endpoint JSON
- * pubblici. In produzione su Vercel le credenziali sono consigliate: Reddit
- * blocca spesso le richieste anonime che arrivano da IP di datacenter.
+ * Richiede REDDIT_CLIENT_ID e REDDIT_CLIENT_SECRET di un'app Reddit già
+ * approvata: da fine ottobre 2026 Reddit non accetta nuove richieste di
+ * accesso alla Data API e sta chiudendo l'accesso anonimo (gennaio-marzo
+ * 2027), quindi qui non c'è un ripiego sugli endpoint .json pubblici.
+ * Senza credenziali gli strumenti reddit_* non vengono offerti all'agente.
  */
 
 const USER_AGENT =
@@ -17,10 +18,10 @@ export type Timeframe = "hour" | "day" | "week" | "month" | "year" | "all";
 
 let cachedToken: { value: string; expiresAt: number } | null = null;
 
-async function getAccessToken(): Promise<string | null> {
+async function getAccessToken(): Promise<string> {
   const id = process.env.REDDIT_CLIENT_ID;
   const secret = process.env.REDDIT_CLIENT_SECRET;
-  if (!id || !secret) return null;
+  if (!id || !secret) throw new Error("Credenziali Reddit non configurate");
 
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
@@ -50,22 +51,19 @@ async function getAccessToken(): Promise<string | null> {
 async function redditGet(path: string, params: Record<string, string>): Promise<unknown> {
   const token = await getAccessToken();
   const query = new URLSearchParams({ ...params, raw_json: "1" }).toString();
-  const url = token
-    ? `https://oauth.reddit.com${path}?${query}`
-    : `https://www.reddit.com${path}.json?${query}`;
-
-  const headers: Record<string, string> = { "User-Agent": USER_AGENT };
-  if (token) headers.Authorization = `Bearer ${token}`;
+  const url = `https://oauth.reddit.com${path}?${query}`;
+  const headers: Record<string, string> = {
+    "User-Agent": USER_AGENT,
+    Authorization: `Bearer ${token}`,
+  };
 
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
   if (res.status === 404) throw new Error("Subreddit o post non trovato");
-  if (res.status === 403) {
-    throw new Error(
-      token
-        ? "Reddit ha negato l'accesso (subreddit privato, bannato o in quarantena)"
-        : "Reddit ha bloccato la richiesta anonima: configura REDDIT_CLIENT_ID e REDDIT_CLIENT_SECRET",
-    );
+  if (res.status === 401) {
+    cachedToken = null;
+    throw new Error("Accesso all'API Reddit non autorizzato: l'app potrebbe non essere più abilitata");
   }
+  if (res.status === 403) throw new Error("Reddit ha negato l'accesso (subreddit privato, bannato o in quarantena)");
   if (res.status === 429) throw new Error("Limite di richieste Reddit raggiunto, riprova tra poco");
   if (!res.ok) throw new Error(`Errore Reddit HTTP ${res.status}`);
   return res.json();

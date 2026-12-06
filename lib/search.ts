@@ -1,11 +1,13 @@
 /**
- * Ricerca web gratuita.
+ * Ricerca web gratuita. I provider vengono provati in quest'ordine, saltando
+ * quelli non configurati o che falliscono:
  *
- * - Se TAVILY_API_KEY è impostata usa Tavily (piano gratuito: 1.000 ricerche
- *   al mese, senza carta di credito). È l'opzione più affidabile su Vercel.
- * - Altrimenti, o se Tavily fallisce, legge la versione HTML di DuckDuckGo:
- *   nessuna chiave e nessun costo, ma DuckDuckGo può bloccare le richieste
- *   automatiche provenienti dai server cloud.
+ * 1. Tavily (TAVILY_API_KEY): piano gratuito di 1.000 crediti al mese, senza
+ *    carta di credito; ogni ricerca "basic" costa 1 credito. Il più affidabile.
+ * 2. SearXNG (SEARXNG_BASE_URL): metamotore open source sulla tua istanza,
+ *    nessun costo per ricerca (paghi solo l'eventuale server).
+ * 3. DuckDuckGo HTML: nessuna chiave e nessun costo, ma senza API ufficiale e
+ *    spesso bloccato dagli IP dei server cloud. È l'ultima spiaggia.
  */
 
 export type SearchTimeRange = "day" | "week" | "month" | "year" | "any";
@@ -18,7 +20,7 @@ export interface SearchResult {
 }
 
 export interface SearchResponse {
-  provider: "tavily" | "duckduckgo";
+  provider: "tavily" | "searxng" | "duckduckgo";
   query: string;
   results: SearchResult[];
 }
@@ -32,15 +34,28 @@ export async function webSearch(opts: {
   news: boolean;
   max_results: number;
 }): Promise<SearchResponse> {
-  if (process.env.TAVILY_API_KEY) {
+  const providers: Array<[string, () => Promise<SearchResponse>]> = [];
+  const tavilyKey = process.env.TAVILY_API_KEY;
+  const searxngUrl = process.env.SEARXNG_BASE_URL;
+  if (tavilyKey) providers.push(["Tavily", () => tavilySearch(opts, tavilyKey)]);
+  if (searxngUrl) providers.push(["SearXNG", () => searxngSearch(opts, searxngUrl)]);
+  providers.push(["DuckDuckGo", () => duckDuckGoSearch(opts)]);
+
+  const failures: string[] = [];
+  for (const [name, run] of providers) {
     try {
-      return await tavilySearch(opts, process.env.TAVILY_API_KEY);
+      const res = await run();
+      // Un provider che risponde senza risultati non è un errore, ma se ce ne
+      // sono altri vale la pena provarli.
+      if (res.results.length > 0 || name === providers.at(-1)![0]) return res;
+      failures.push(`${name}: nessun risultato`);
     } catch (err) {
-      // Quota esaurita o servizio non disponibile: proviamo DuckDuckGo.
-      console.warn("[jev] Tavily non disponibile, uso DuckDuckGo:", err);
+      const message = err instanceof Error ? err.message : String(err);
+      console.warn(`[jev] ricerca ${name} fallita:`, message);
+      failures.push(`${name}: ${message}`);
     }
   }
-  return duckDuckGoSearch(opts);
+  throw new Error(`Ricerca web non riuscita (${failures.join("; ")})`);
 }
 
 /* ------------------------------------------------------------------ */
@@ -54,6 +69,7 @@ async function tavilySearch(
   const body: Record<string, unknown> = {
     query: opts.query,
     search_depth: "basic", // 1 credito per ricerca
+    auto_parameters: false, // altrimenti Tavily può passare da solo a "advanced" (2 crediti)
     topic: opts.news ? "news" : "general",
     max_results: opts.max_results,
     include_answer: false,
@@ -80,6 +96,43 @@ async function tavilySearch(
       url: r.url,
       snippet: r.content ? clip(r.content, 500) : undefined,
       published: r.published_date || undefined,
+    })),
+  };
+}
+
+/* ------------------------------------------------------------------ */
+/* SearXNG (istanza propria, con formato JSON abilitato)               */
+/* ------------------------------------------------------------------ */
+
+async function searxngSearch(
+  opts: { query: string; time_range: SearchTimeRange; news: boolean; max_results: number },
+  baseUrl: string,
+): Promise<SearchResponse> {
+  const url = new URL("/search", baseUrl);
+  url.searchParams.set("q", opts.query);
+  url.searchParams.set("format", "json");
+  url.searchParams.set("categories", opts.news ? "news" : "general");
+  if (opts.time_range !== "any") url.searchParams.set("time_range", opts.time_range);
+
+  const headers: Record<string, string> = { Accept: "application/json" };
+  // Facoltativo: se l'istanza è protetta da un proxy, es. "Basic dXNlcjpwYXNz".
+  if (process.env.SEARXNG_AUTH_HEADER) headers.Authorization = process.env.SEARXNG_AUTH_HEADER;
+
+  const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000), cache: "no-store" });
+  if (res.status === 403) throw new Error("SearXNG HTTP 403: abilita il formato json in settings.yml");
+  if (!res.ok) throw new Error(`SearXNG HTTP ${res.status}`);
+
+  const data = (await res.json()) as {
+    results?: { title: string; url: string; content?: string; publishedDate?: string | null }[];
+  };
+  return {
+    provider: "searxng",
+    query: opts.query,
+    results: (data.results ?? []).slice(0, opts.max_results).map((r) => ({
+      title: r.title,
+      url: r.url,
+      snippet: r.content ? clip(r.content, 400) : undefined,
+      published: r.publishedDate || undefined,
     })),
   };
 }
@@ -115,7 +168,7 @@ async function duckDuckGoSearch(opts: {
 
   if (results.length === 0 && /anomaly|captcha|challenge/i.test(html)) {
     throw new Error(
-      "DuckDuckGo ha bloccato la ricerca automatica. Imposta TAVILY_API_KEY (piano gratuito) per ricerche affidabili.",
+      "DuckDuckGo ha bloccato la ricerca automatica. Imposta TAVILY_API_KEY (piano gratuito) o SEARXNG_BASE_URL per ricerche affidabili.",
     );
   }
   return { provider: "duckduckgo", query: opts.query, results };

@@ -13,9 +13,9 @@ Esempi di richieste:
 
 - **Next.js (App Router) + TypeScript**: interfaccia chat in `app/page.tsx`, API in streaming in `app/api/chat/route.ts`.
 - **Claude (Anthropic API)** come cervello dell'agente (`lib/agent.ts`), con questi strumenti:
-  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free) o DuckDuckGo, senza i costi della ricerca web a pagamento di Anthropic.
+  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo, senza i costi della ricerca web a pagamento di Anthropic.
   - `web_fetch`: lettura completa delle pagine trovate, eseguita da Anthropic senza costi aggiuntivi oltre ai token.
-  - `reddit_top_posts`, `reddit_search`, `reddit_post_comments`: strumenti propri (`lib/reddit.ts`) che leggono Reddit e restituiscono punteggi, commenti, date e link reali.
+  - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
 - L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Reddit · r/investing · top (settimana)", "Web · cerco …") e le fonti consultate.
 
 ## Avvio in locale
@@ -45,8 +45,9 @@ Apri http://localhost:3000.
 |---|---|---|
 | `ANTHROPIC_API_KEY` | sì | Chiave API da [console.anthropic.com](https://console.anthropic.com) |
 | `TAVILY_API_KEY` | consigliata | Ricerca web gratuita: 1.000 ricerche/mese senza carta di credito (vedi sotto) |
-| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | consigliate | Credenziali di un'app Reddit di tipo "script" (vedi sotto) |
-| `REDDIT_USER_AGENT` | consigliata | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
+| `SEARXNG_BASE_URL` / `SEARXNG_AUTH_HEADER` | no | La tua istanza SearXNG, se ne hai una (vedi sotto) |
+| `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | no | Solo se hai già un'app Reddit approvata (vedi sotto) |
+| `REDDIT_USER_AGENT` | no | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
 | `JEV_ACCESS_PASSWORD` | consigliata | Protegge l'app con una password, così nessun altro consuma i tuoi crediti API |
 | `JEV_MODEL` | no | Modello Claude (default `claude-opus-5-5`) |
 | `JEV_MAX_WEB_SEARCHES` | no | Ricerche web massime per domanda (default 8) |
@@ -56,28 +57,39 @@ Apri http://localhost:3000.
 
 La funzione `/api/chat` ha `maxDuration = 300` secondi, così le ricerche in più passaggi hanno il tempo di finire.
 
+Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. Se Jev serve alla tua attività, valuta il piano Pro.
+
 ### Ricerca web gratuita
 
-Jev non usa la ricerca web a pagamento di Anthropic: ha un suo strumento di ricerca gratuito.
+Jev non usa la ricerca web a pagamento di Anthropic: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
 
-- **Con `TAVILY_API_KEY`** (consigliato): registrati su https://tavily.com, il piano gratuito dà 1.000 ricerche al mese senza carta di credito. Ogni ricerca di Jev consuma 1 credito. Se superi la quota, Jev passa da solo a DuckDuckGo.
-- **Senza chiave**: Jev usa DuckDuckGo, senza registrazione e senza costi. Funziona, ma DuckDuckGo a volte blocca le richieste automatiche dai server cloud; in quel caso Jev te lo segnala.
+1. **Tavily** (`TAVILY_API_KEY`, consigliato): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Jev consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Jev passa al motore successivo.
+2. **SearXNG** (`SEARXNG_BASE_URL`, facoltativo): metamotore open source da ospitare tu, senza costi per ricerca. Serve un piccolo server (es. Oracle Cloud Always Free o una VPS da pochi euro al mese). Avvialo con Docker e abilita il formato JSON in `settings.yml`:
+
+   ```yaml
+   search:
+     formats:
+       - html
+       - json
+   ```
+
+   Non esporlo senza protezione: mettilo dietro un proxy con password e passa l'header in `SEARXNG_AUTH_HEADER`.
+3. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Jev te lo segnala.
+
+La lettura delle pagine (`web_fetch`) è fatta da Anthropic e non ha costi oltre ai token.
 
 Nota: le ricerche sono gratuite, ma il modello Claude che ragiona e scrive le risposte si paga a token con la tua chiave Anthropic.
 
-### Credenziali Reddit (consigliate)
+### Reddit
 
-Reddit blocca spesso le richieste anonime provenienti dai server cloud come Vercel. Per evitarlo:
+Reddit ha chiuso l'accesso libero ai suoi dati: da fine ottobre 2026 non accetta nuove richieste di accesso all'API, e l'accesso anonimo viene rimosso tra gennaio e marzo 2027. Per questo:
 
-1. Vai su https://www.reddit.com/prefs/apps e clicca **create another app**.
-2. Scegli il tipo **script**, metti un nome qualsiasi e come redirect uri `http://localhost`.
-3. Copia l'ID (sotto il nome dell'app) in `REDDIT_CLIENT_ID` e il secret in `REDDIT_CLIENT_SECRET`.
-
-Senza credenziali Jev prova comunque gli endpoint pubblici e, se Reddit li blocca, ripiega sulla ricerca web (`site:reddit.com`).
+- **Di base** Jev trova le discussioni Reddit con la ricerca web (`site:reddit.com`) e può leggere i thread. Ti dice esplicitamente che è un campione di discussioni indicizzate, ordinate per pertinenza, non una classifica per voti.
+- **Se hai già un'app Reddit approvata**, imposta `REDDIT_CLIENT_ID` e `REDDIT_CLIENT_SECRET`: si attivano gli strumenti `reddit_*`, con classifiche per voti e commenti reali tramite l'API ufficiale.
 
 ## Personalizzazione
 
 - **Personalità e regole dell'agente**: `SYSTEM_PROMPT` in `lib/agent.ts`.
 - **Nuovi strumenti** (es. Google Trends, YouTube, il tuo CRM): aggiungi la definizione in `TOOLS` e il relativo caso in `runCustomTool` in `lib/agent.ts`.
 - **Limiti di ricerca**: `JEV_MAX_WEB_SEARCHES` per le ricerche, `max_uses` di `web_fetch` in `lib/agent.ts` per le pagine lette.
-- **Altro motore di ricerca** (es. Brave, SearXNG): aggiungi una funzione in `lib/search.ts` accanto a quelle per Tavily e DuckDuckGo.
+- **Altro motore di ricerca** (es. Exa, Parallel, Brave): aggiungi una funzione in `lib/search.ts` e inseriscila nell'elenco dei provider in `webSearch`.

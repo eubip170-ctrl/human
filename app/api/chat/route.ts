@@ -1,4 +1,4 @@
-import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { runJev, type AgentEvent } from "@/lib/agent";
@@ -30,10 +30,11 @@ function passwordOk(req: Request): boolean {
 }
 
 function describeError(err: unknown): string {
-  if (err instanceof Anthropic.AuthenticationError) return "Chiave API Anthropic non valida o mancante (ANTHROPIC_API_KEY).";
-  if (err instanceof Anthropic.RateLimitError) return "Limite di richieste Anthropic raggiunto, riprova tra poco.";
-  if (err instanceof Anthropic.BadRequestError) return `Richiesta non valida: ${err.message}`;
-  if (err instanceof Anthropic.APIError) return `Errore API (${err.status ?? "rete"}): ${err.message}`;
+  if (err instanceof OpenAI.AuthenticationError) return "Chiave API OpenAI non valida o mancante (OPENAI_API_KEY).";
+  if (err instanceof OpenAI.RateLimitError) return "Limite di richieste o credito OpenAI esaurito, riprova più tardi.";
+  if (err instanceof OpenAI.NotFoundError) return `Modello non disponibile per il tuo account: ${err.message}`;
+  if (err instanceof OpenAI.BadRequestError) return `Richiesta non valida: ${err.message}`;
+  if (err instanceof OpenAI.APIError) return `Errore API (${err.status ?? "rete"}): ${err.message}`;
   return err instanceof Error ? err.message : "Errore sconosciuto";
 }
 

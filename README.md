@@ -12,9 +12,9 @@ Esempi di richieste:
 ## Come funziona
 
 - **Next.js (App Router) + TypeScript**: interfaccia chat in `app/page.tsx`, API in streaming in `app/api/chat/route.ts`.
-- **Claude (Anthropic API)** come cervello dell'agente (`lib/agent.ts`), con questi strumenti:
-  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo, senza i costi della ricerca web a pagamento di Anthropic.
-  - `web_fetch`: lettura completa delle pagine trovate, eseguita da Anthropic senza costi aggiuntivi oltre ai token.
+- **OpenAI GPT-6 Luna** (Responses API) come cervello dell'agente (`lib/agent.ts`), con questi strumenti:
+  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
+  - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura e c'è la chiave Tavily, ripiega su Tavily Extract. Rifiuta indirizzi interni e localhost.
   - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
 - L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Reddit · r/investing · top (settimana)", "Web · cerco …") e le fonti consultate.
 
@@ -28,7 +28,7 @@ npm install
 cp .env.example .env.local
 ```
 
-Compila `.env.local` (almeno `ANTHROPIC_API_KEY`), poi:
+Compila `.env.local` (almeno `OPENAI_API_KEY`), poi:
 
 ```bash
 npm run dev
@@ -43,15 +43,17 @@ Apri http://localhost:3000.
 
 | Variabile | Obbligatoria | Descrizione |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | sì | Chiave API da [console.anthropic.com](https://console.anthropic.com) |
+| `OPENAI_API_KEY` | sì | Chiave API da [platform.openai.com](https://platform.openai.com/api-keys) |
 | `TAVILY_API_KEY` | consigliata | Ricerca web gratuita: 1.000 ricerche/mese senza carta di credito (vedi sotto) |
 | `SEARXNG_BASE_URL` / `SEARXNG_AUTH_HEADER` | no | La tua istanza SearXNG, se ne hai una (vedi sotto) |
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | no | Solo se hai già un'app Reddit approvata (vedi sotto) |
 | `REDDIT_USER_AGENT` | no | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
 | `JEV_ACCESS_PASSWORD` | consigliata | Protegge l'app con una password, così nessun altro consuma i tuoi crediti API |
-| `JEV_MODEL` | no | Modello Claude (default `claude-opus-5-5`) |
+| `JEV_MODEL` | no | Modello OpenAI (default `gpt-6-luna`) |
 | `JEV_MAX_WEB_SEARCHES` | no | Ricerche web massime per domanda (default 8) |
-| `JEV_EFFORT` | no | `low` / `medium` / `high` / `xhigh` / `max` (default `medium`): più alto = ricerche più approfondite ma più lente e costose |
+| `JEV_MAX_PAGE_READS` | no | Pagine lette massime per domanda (default 6) |
+| `JEV_MAX_PAGE_CHARS` | no | Caratteri massimi passati al modello per pagina (default 20000) |
+| `JEV_REASONING_EFFORT` | no | `none` / `low` / `medium` / `high` / `xhigh` / `max` (default `low`): più alto = ragionamento più accurato ma più lento e costoso |
 
 3. Fai il deploy (o rifallo dopo aver aggiunto le variabili).
 
@@ -61,7 +63,7 @@ Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. 
 
 ### Ricerca web gratuita
 
-Jev non usa la ricerca web a pagamento di Anthropic: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
+Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
 
 1. **Tavily** (`TAVILY_API_KEY`, consigliato): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Jev consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Jev passa al motore successivo.
 2. **SearXNG** (`SEARXNG_BASE_URL`, facoltativo): metamotore open source da ospitare tu, senza costi per ricerca. Serve un piccolo server (es. Oracle Cloud Always Free o una VPS da pochi euro al mese). Avvialo con Docker e abilita il formato JSON in `settings.yml`:
@@ -76,9 +78,9 @@ Jev non usa la ricerca web a pagamento di Anthropic: ha un suo strumento di rice
    Non esporlo senza protezione: mettilo dietro un proxy con password e passa l'header in `SEARXNG_AUTH_HEADER`.
 3. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Jev te lo segnala.
 
-La lettura delle pagine (`web_fetch`) è fatta da Anthropic e non ha costi oltre ai token.
+Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Jev. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi, se hai la chiave Tavily, Jev prova con Tavily Extract (1 credito ogni 5 pagine).
 
-Nota: le ricerche sono gratuite, ma il modello Claude che ragiona e scrive le risposte si paga a token con la tua chiave Anthropic.
+Nota: ricerche e letture sono gratuite, ma il modello GPT-6 Luna che ragiona e scrive le risposte si paga a token con la tua chiave OpenAI (circa 0,10 $ per milione di token in input e 0,50 $ in output).
 
 ### Reddit
 
@@ -89,7 +91,7 @@ Reddit ha chiuso l'accesso libero ai suoi dati: da fine ottobre 2026 non accetta
 
 ## Personalizzazione
 
-- **Personalità e regole dell'agente**: `SYSTEM_PROMPT` in `lib/agent.ts`.
-- **Nuovi strumenti** (es. Google Trends, YouTube, il tuo CRM): aggiungi la definizione in `TOOLS` e il relativo caso in `runCustomTool` in `lib/agent.ts`.
-- **Limiti di ricerca**: `JEV_MAX_WEB_SEARCHES` per le ricerche, `max_uses` di `web_fetch` in `lib/agent.ts` per le pagine lette.
+- **Personalità e regole dell'agente**: `INSTRUCTIONS` in `lib/agent.ts`.
+- **Nuovi strumenti** (es. Google Trends, YouTube, il tuo CRM): aggiungi la definizione in `ALL_TOOLS` e il relativo caso in `runTool` in `lib/agent.ts`.
+- **Limiti**: `JEV_MAX_WEB_SEARCHES` per le ricerche e `JEV_MAX_PAGE_READS` per le pagine lette a ogni domanda.
 - **Altro motore di ricerca** (es. Exa, Parallel, Brave): aggiungi una funzione in `lib/search.ts` e inseriscila nell'elenco dei provider in `webSearch`.

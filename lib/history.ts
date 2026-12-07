@@ -1,4 +1,5 @@
 import { neon } from "@neondatabase/serverless";
+import { PUBLIC_MODE } from "./config";
 
 /**
  * Cronologia delle chat su Postgres (Neon). La tabella si crea da sola al
@@ -38,7 +39,8 @@ export function databaseUrl(): string | undefined {
   return process.env.DATABASE_URL || process.env.POSTGRES_URL;
 }
 
-export function historyStatus(): "ok" | "no_database" | "no_password" {
+export function historyStatus(): "ok" | "public_mode" | "no_database" | "no_password" {
+  if (PUBLIC_MODE) return "public_mode";
   if (!databaseUrl()) return "no_database";
   if (!process.env.JEV_ACCESS_PASSWORD) return "no_password";
   return "ok";

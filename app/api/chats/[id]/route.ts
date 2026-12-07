@@ -8,10 +8,10 @@ export const dynamic = "force-dynamic";
 type Ctx = { params: Promise<{ id: string }> };
 
 async function guard(req: Request, ctx: Ctx) {
-  if (historyStatus() !== "ok") return { error: Response.json({ error: "Cronologia non attiva" }, { status: 404 }) };
-  if (!passwordOk(req)) return { error: Response.json({ error: "Password errata" }, { status: 401 }) };
+  if (historyStatus() !== "ok") return { error: Response.json({ error: "History is turned off" }, { status: 404 }) };
+  if (!passwordOk(req)) return { error: Response.json({ error: "Wrong password" }, { status: 401 }) };
   const { id } = await ctx.params;
-  if (!z.uuid().safeParse(id).success) return { error: Response.json({ error: "Chat non trovata" }, { status: 404 }) };
+  if (!z.uuid().safeParse(id).success) return { error: Response.json({ error: "Chat not found" }, { status: 404 }) };
   return { id };
 }
 
@@ -21,10 +21,10 @@ export async function GET(req: Request, ctx: Ctx) {
   if (g.error) return g.error;
   try {
     const chat = await getChat(g.id);
-    return chat ? Response.json(chat) : Response.json({ error: "Chat non trovata" }, { status: 404 });
+    return chat ? Response.json(chat) : Response.json({ error: "Chat not found" }, { status: 404 });
   } catch (err) {
-    console.error("[jev] lettura chat fallita", err);
-    return Response.json({ error: "Database non raggiungibile" }, { status: 503 });
+    console.error("[nevis] reading chat failed", err);
+    return Response.json({ error: "Database unreachable" }, { status: 503 });
   }
 }
 
@@ -33,9 +33,9 @@ export async function DELETE(req: Request, ctx: Ctx) {
   if (g.error) return g.error;
   try {
     const deleted = await deleteChat(g.id);
-    return deleted ? new Response(null, { status: 204 }) : Response.json({ error: "Chat non trovata" }, { status: 404 });
+    return deleted ? new Response(null, { status: 204 }) : Response.json({ error: "Chat not found" }, { status: 404 });
   } catch (err) {
-    console.error("[jev] eliminazione chat fallita", err);
-    return Response.json({ error: "Database non raggiungibile" }, { status: 503 });
+    console.error("[nevis] deleting chat failed", err);
+    return Response.json({ error: "Database unreachable" }, { status: 503 });
   }
 }

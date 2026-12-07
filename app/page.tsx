@@ -27,10 +27,10 @@ type AgentEvent =
   | { type: "done" };
 
 const SUGGESTIONS = [
-  { title: "Post migliori su Reddit", text: "Trovami i migliori post su Reddit di questa settimana in tema investimenti" },
-  { title: "Pain point degli utenti", text: "Di cosa si lamentano gli utenti di r/personalfinance riguardo alle app di budgeting?" },
-  { title: "Trend del mese", text: "Quali sono i trend di marketing su TikTok di questo mese? Dammi 5 idee di contenuto" },
-  { title: "Analisi competitor", text: "Analizza come parlano di Notion su Reddit e cosa potrebbe sfruttare un competitor" },
+  { title: "Top Reddit posts", text: "Find the best Reddit posts about investing from this week" },
+  { title: "User pain points", text: "What do r/personalfinance users complain about in budgeting apps?" },
+  { title: "Trends this month", text: "What are this month's marketing trends on TikTok? Give me 5 content ideas" },
+  { title: "Competitor analysis", text: "How do people talk about Notion on Reddit, and what could a competitor take advantage of?" },
 ];
 
 const PASSWORD_KEY = "jev-password";
@@ -54,7 +54,7 @@ function authHeaders(): Record<string, string> {
 }
 
 function askPassword(): boolean {
-  const pwd = window.prompt("Password di accesso a Nevis:");
+  const pwd = window.prompt("Nevis access password:");
   if (pwd) localStorage.setItem(PASSWORD_KEY, pwd);
   return Boolean(pwd);
 }
@@ -65,10 +65,10 @@ function groupChats(chats: ChatSummary[]) {
   startOfToday.setHours(0, 0, 0, 0);
   const day = 24 * 60 * 60 * 1000;
   const groups: { label: string; chats: ChatSummary[] }[] = [
-    { label: "Oggi", chats: [] },
-    { label: "Ieri", chats: [] },
-    { label: "Ultimi 7 giorni", chats: [] },
-    { label: "Meno recenti", chats: [] },
+    { label: "Today", chats: [] },
+    { label: "Yesterday", chats: [] },
+    { label: "Previous 7 days", chats: [] },
+    { label: "Older", chats: [] },
   ];
   for (const c of chats) {
     const t = new Date(c.updated_at).getTime();
@@ -145,11 +145,11 @@ export default function Home() {
       const res = await fetch("/api/chats", { headers: authHeaders(), cache: "no-store" });
       if (res.status === 401) return setHistory({ status: "locked" });
       const data = await res.json().catch(() => ({}));
-      if (!res.ok) return setHistory({ status: "error", message: data.error || `Errore HTTP ${res.status}` });
+      if (!res.ok) return setHistory({ status: "error", message: data.error || `HTTP error ${res.status}` });
       if (!data.enabled) return setHistory({ status: "off" });
       setHistory({ status: "ready", chats: data.chats });
     } catch {
-      setHistory({ status: "error", message: "Connessione non riuscita" });
+      setHistory({ status: "error", message: "Connection failed" });
     }
   }, []);
 
@@ -198,7 +198,7 @@ export default function Home() {
       }
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
-        throw new Error(data.error || `Errore HTTP ${res.status}`);
+        throw new Error(data.error || `HTTP error ${res.status}`);
       }
 
       const reader = res.body.getReader();
@@ -285,7 +285,7 @@ export default function Home() {
     const res = await fetch(`/api/chats/${id}`, { headers: authHeaders(), cache: "no-store" }).catch(() => null);
     const data = res ? await res.json().catch(() => ({})) : {};
     if (!res?.ok) {
-      window.alert(data.error || "Impossibile aprire la chat");
+      window.alert(data.error || "Couldn't open this chat");
       if (res?.status === 404) loadChats();
       return;
     }
@@ -295,10 +295,10 @@ export default function Home() {
   }
 
   async function removeChat(id: string) {
-    if (!window.confirm("Eliminare questa chat? Non si potrà recuperare.")) return;
+    if (!window.confirm("Delete this chat? This can't be undone.")) return;
     const res = await fetch(`/api/chats/${id}`, { method: "DELETE", headers: authHeaders() }).catch(() => null);
     if (!res || (!res.ok && res.status !== 404)) {
-      window.alert("Eliminazione non riuscita, riprova.");
+      window.alert("Couldn't delete the chat, please try again.");
       return;
     }
     if (id === chatId) newChat();
@@ -325,17 +325,17 @@ export default function Home() {
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Chiedi a Nevis…"
-        aria-label="Messaggio per Nevis"
+        placeholder="Ask Nevis…"
+        aria-label="Message to Nevis"
         rows={1}
         autoFocus
       />
       {busy ? (
-        <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Interrompi">
+        <button type="button" className="send stop" onClick={() => abortRef.current?.abort()} aria-label="Stop">
           <StopIcon />
         </button>
       ) : (
-        <button type="submit" className="send" disabled={!input.trim()} aria-label="Invia">
+        <button type="submit" className="send" disabled={!input.trim()} aria-label="Send">
           <ArrowUpIcon />
         </button>
       )}
@@ -346,20 +346,20 @@ export default function Home() {
     <div className={`app${sidebarOn ? " with-sidebar" : ""}`}>
       {sidebarOn && (
         <>
-          <aside className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="Cronologia chat">
+          <aside className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="Chat history">
             <div className="sidebar-head">
               <button className="sidebar-new" onClick={newChat} disabled={busy && empty}>
                 <PencilIcon />
-                <span>Nuova chat</span>
+                <span>New chat</span>
               </button>
-              <button className="icon-only drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Chiudi cronologia">
+              <button className="icon-only drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Close history">
                 <CloseIcon />
               </button>
             </div>
             <nav className="chat-list">
               {history.status === "ready" &&
                 (history.chats.length === 0 ? (
-                  <p className="sidebar-note">Le tue conversazioni compariranno qui.</p>
+                  <p className="sidebar-note">Your conversations will appear here.</p>
                 ) : (
                   groupChats(history.chats).map((g) => (
                     <div key={g.label} className="chat-group">
@@ -369,7 +369,7 @@ export default function Home() {
                           <button className="chat-open" onClick={() => openChat(c.id)} title={c.title} disabled={busy}>
                             {c.title}
                           </button>
-                          <button className="chat-delete" onClick={() => removeChat(c.id)} aria-label={`Elimina la chat ${c.title}`} title="Elimina" disabled={busy && c.id === chatId}>
+                          <button className="chat-delete" onClick={() => removeChat(c.id)} aria-label={`Delete chat ${c.title}`} title="Delete" disabled={busy && c.id === chatId}>
                             <TrashIcon />
                           </button>
                         </div>
@@ -379,17 +379,17 @@ export default function Home() {
                 ))}
               {history.status === "locked" && (
                 <div className="sidebar-note">
-                  <p>Inserisci la password per vedere le chat salvate.</p>
+                  <p>Enter the password to see your saved chats.</p>
                   <button className="icon-button" onClick={unlock}>
-                    Inserisci password
+                    Enter password
                   </button>
                 </div>
               )}
               {history.status === "error" && (
                 <div className="sidebar-note">
-                  <p>Cronologia non disponibile: {history.message}.</p>
+                  <p>History unavailable: {history.message}.</p>
                   <button className="icon-button" onClick={loadChats}>
-                    Riprova
+                    Try again
                   </button>
                 </div>
               )}
@@ -402,7 +402,7 @@ export default function Home() {
       <header className="topbar">
         <div className="brand">
           {sidebarOn && (
-            <button className="icon-only menu-button" onClick={() => setDrawerOpen(true)} aria-label="Apri cronologia chat">
+            <button className="icon-only menu-button" onClick={() => setDrawerOpen(true)} aria-label="Open chat history">
               <MenuIcon />
             </button>
           )}
@@ -410,19 +410,19 @@ export default function Home() {
             N
           </span>
           <span className="brand-name">Nevis</span>
-          <span className="brand-tag">Agente marketing</span>
+          <span className="brand-tag">AI marketing research</span>
         </div>
         <div className="topbar-actions">
           {installer.available && (
-            <button className="icon-button" onClick={installer.install} aria-label="Installa l'app" title="Installa l'app">
+            <button className="icon-button" onClick={installer.install} aria-label="Install the app" title="Install the app">
               <DownloadIcon />
-              <span>Installa app</span>
+              <span>Install app</span>
             </button>
           )}
           {!empty && (
-            <button className="icon-button newchat-top" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
+            <button className="icon-button newchat-top" onClick={newChat} aria-label="New chat" title="New chat">
               <PencilIcon />
-              <span>Nuova chat</span>
+              <span>New chat</span>
             </button>
           )}
         </div>
@@ -430,21 +430,21 @@ export default function Home() {
 
       {installer.showIosHelp && (
         <div className="sheet-backdrop" onClick={installer.closeIosHelp}>
-          <div className="sheet" role="dialog" aria-label="Installa Nevis" onClick={(e) => e.stopPropagation()}>
-            <h2>Installa Nevis su iPhone o iPad</h2>
+          <div className="sheet" role="dialog" aria-label="Install Nevis" onClick={(e) => e.stopPropagation()}>
+            <h2>Install Nevis on iPhone or iPad</h2>
             <ol>
               <li>
-                Tocca il pulsante <strong>Condividi</strong> <ShareIcon /> nella barra di Safari.
+                Tap the <strong>Share</strong> button <ShareIcon /> in Safari's toolbar.
               </li>
               <li>
-                Scegli <strong>Aggiungi alla schermata Home</strong>.
+                Choose <strong>Add to Home Screen</strong>.
               </li>
               <li>
-                Tocca <strong>Aggiungi</strong>: Nevis comparirà tra le tue app.
+                Tap <strong>Add</strong>: Nevis will appear with your apps.
               </li>
             </ol>
             <button className="sheet-close" onClick={installer.closeIosHelp}>
-              Ho capito
+              Got it
             </button>
           </div>
         </div>
@@ -452,8 +452,8 @@ export default function Home() {
 
       {empty ? (
         <main className="welcome">
-          <h1>Cosa vuoi scoprire oggi?</h1>
-          <p className="welcome-sub">Cerco sul web e su Reddit, valuto i contenuti che trovo e ti preparo spunti di marketing.</p>
+          <h1>What do you want to find out today?</h1>
+          <p className="welcome-sub">I search the web, Reddit and social media, score what I find and turn it into marketing insights.</p>
           {composer}
           <div className="suggestions">
             {SUGGESTIONS.map((s) => (
@@ -474,7 +474,7 @@ export default function Home() {
           </main>
           <footer className="dock">
             {composer}
-            <p className="disclaimer">Nevis può sbagliare: controlla sempre le fonti prima di usarle.</p>
+            <p className="disclaimer">Nevis can make mistakes: always check the sources before using them.</p>
           </footer>
         </>
       )}
@@ -511,7 +511,7 @@ function MessageView({ message, live }: { message: Message; live: boolean }) {
               <span className="shimmer">{steps[steps.length - 1]}</span>
             ) : (
               <span>
-                {steps.length} {steps.length === 1 ? "azione eseguita" : "azioni eseguite"}
+                {steps.length} {steps.length === 1 ? "step completed" : "steps completed"}
               </span>
             )}
             <ChevronIcon />
@@ -541,7 +541,7 @@ function MessageView({ message, live }: { message: Message; live: boolean }) {
           </ReactMarkdown>
         </div>
       ) : (
-        live && steps.length === 0 && <div className="shimmer thinking">Sto pensando…</div>
+        live && steps.length === 0 && <div className="shimmer thinking">Thinking…</div>
       )}
 
       {message.error && <div className="error">{message.error}</div>}
@@ -549,7 +549,7 @@ function MessageView({ message, live }: { message: Message; live: boolean }) {
       {!live && sources.length > 0 && (
         <details className="sources">
           <summary>
-            Fonti · {sources.length}
+            Sources · {sources.length}
             <ChevronIcon />
           </summary>
           <div className="source-list">
@@ -565,9 +565,9 @@ function MessageView({ message, live }: { message: Message; live: boolean }) {
 
       {!live && message.content && (
         <div className="actions">
-          <button className="icon-button small" onClick={copy} aria-label="Copia risposta" title="Copia">
+          <button className="icon-button small" onClick={copy} aria-label="Copy answer" title="Copy">
             {copied ? <CheckIcon /> : <CopyIcon />}
-            <span>{copied ? "Copiato" : "Copia"}</span>
+            <span>{copied ? "Copied" : "Copy"}</span>
           </button>
         </div>
       )}

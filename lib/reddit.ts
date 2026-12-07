@@ -21,7 +21,7 @@ let cachedToken: { value: string; expiresAt: number } | null = null;
 async function getAccessToken(): Promise<string> {
   const id = process.env.REDDIT_CLIENT_ID;
   const secret = process.env.REDDIT_CLIENT_SECRET;
-  if (!id || !secret) throw new Error("Credenziali Reddit non configurate");
+  if (!id || !secret) throw new Error("Reddit credentials not configured");
 
   if (cachedToken && cachedToken.expiresAt > Date.now() + 60_000) {
     return cachedToken.value;
@@ -38,7 +38,7 @@ async function getAccessToken(): Promise<string> {
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) {
-    throw new Error(`Autenticazione Reddit fallita (HTTP ${res.status})`);
+    throw new Error(`Reddit authentication failed (HTTP ${res.status})`);
   }
   const data = (await res.json()) as { access_token: string; expires_in: number };
   cachedToken = {
@@ -58,14 +58,14 @@ async function redditGet(path: string, params: Record<string, string>): Promise<
   };
 
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000) });
-  if (res.status === 404) throw new Error("Subreddit o post non trovato");
+  if (res.status === 404) throw new Error("Subreddit or post not found");
   if (res.status === 401) {
     cachedToken = null;
-    throw new Error("Accesso all'API Reddit non autorizzato: l'app potrebbe non essere più abilitata");
+    throw new Error("Reddit API access not authorized: the app may no longer be enabled");
   }
-  if (res.status === 403) throw new Error("Reddit ha negato l'accesso (subreddit privato, bannato o in quarantena)");
-  if (res.status === 429) throw new Error("Limite di richieste Reddit raggiunto, riprova tra poco");
-  if (!res.ok) throw new Error(`Errore Reddit HTTP ${res.status}`);
+  if (res.status === 403) throw new Error("Reddit denied access (private, banned or quarantined subreddit)");
+  if (res.status === 429) throw new Error("Reddit rate limit reached, try again shortly");
+  if (!res.ok) throw new Error(`Reddit error HTTP ${res.status}`);
   return res.json();
 }
 
@@ -127,7 +127,7 @@ function formatPost(p: RawPost) {
 function normalizeSubreddit(name: string): string {
   const clean = name.trim().replace(/^\/?r\//i, "");
   if (!SUBREDDIT_RE.test(clean)) {
-    throw new Error(`Nome subreddit non valido: "${name}"`);
+    throw new Error(`Invalid subreddit name: "${name}"`);
   }
   return clean;
 }
@@ -176,7 +176,7 @@ export async function searchPosts(opts: {
 
 export async function getPostComments(opts: { post_id: string; limit: number }) {
   const id = opts.post_id.trim().replace(/^t3_/, "").toLowerCase();
-  if (!POST_ID_RE.test(id)) throw new Error(`ID post non valido: "${opts.post_id}"`);
+  if (!POST_ID_RE.test(id)) throw new Error(`Invalid post ID: "${opts.post_id}"`);
 
   const data = (await redditGet(`/comments/${id}`, {
     sort: "top",

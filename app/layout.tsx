@@ -2,11 +2,11 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Jev · Agente Marketing",
+  title: "Nevis · Agente marketing",
   description: "Agente di marketing con accesso al web e a Reddit",
-  applicationName: "Jev",
-  // iPhone e iPad: "Aggiungi alla schermata Home" apre Jev a tutto schermo.
-  appleWebApp: { capable: true, title: "Jev", statusBarStyle: "default" },
+  applicationName: "Nevis",
+  // iPhone e iPad: "Aggiungi alla schermata Home" apre Nevis a tutto schermo.
+  appleWebApp: { capable: true, title: "Nevis", statusBarStyle: "default" },
   icons: { apple: "/apple-touch-icon.png" },
 };
 

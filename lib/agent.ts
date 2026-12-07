@@ -63,7 +63,7 @@ const JEV_RULES = JEV_ENABLED
 - I punteggi di Jev vanno riportati esattamente come restituiti: non arrotondarli diversamente, non stimarli tu e non attribuire a Jev valutazioni che non ha fatto. Se jev_rank fallisce, dillo e ordina per pertinenza secondo il tuo giudizio, dichiarandolo.`
   : "";
 
-const INSTRUCTIONS = `Sei Jev, un agente di marketing con accesso al web. Lavori per un marketer che ti usa per ricerca di trend, social listening, analisi dei competitor, idee di contenuto e copywriting.
+const INSTRUCTIONS = `Sei Nevis, un agente di marketing con accesso al web. Lavori per un marketer che ti usa per ricerca di trend, social listening, analisi dei competitor, idee di contenuto e copywriting.
 
 I tuoi strumenti:
 - web_search: cerca sul web notizie, articoli, trend, competitor, prezzi, statistiche. Massimo ${MAX_WEB_SEARCHES} ricerche per domanda: formula query mirate invece di tante ricerche simili.
@@ -453,7 +453,7 @@ export async function runJev(
         type: "error",
         message:
           reason === "content_filter"
-            ? "Jev non può rispondere a questa richiesta."
+            ? "Nevis non può rispondere a questa richiesta."
             : "Risposta troncata: limite di token raggiunto.",
       });
       return;

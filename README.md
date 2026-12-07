@@ -1,6 +1,6 @@
-# Jev · Agente marketing con accesso al web
+# Nevis · Agente marketing con accesso al web
 
-Jev è un agente di marketing in chat, pronto da deployare su Vercel. Cerca sul web e su Reddit al posto tuo, fa valutare e ordinare i contenuti trovati da **Jev di TypeSafe AI** e ti restituisce classifiche con link, punteggi e spunti di marketing.
+Nevis è un agente di marketing in chat, pronto da deployare su Vercel. Cerca sul web e su Reddit al posto tuo, fa valutare e ordinare i contenuti trovati da **Jev di TypeSafe AI** e ti restituisce classifiche con link, punteggi e spunti di marketing.
 
 Esempi di richieste:
 
@@ -14,7 +14,7 @@ Esempi di richieste:
 - **Next.js (App Router) + TypeScript**: interfaccia chat in `app/page.tsx`, API in streaming in `app/api/chat/route.ts`.
 - Due modelli con ruoli diversi:
   - **OpenAI GPT-6 Luna** (Responses API) conduce la ricerca, sceglie gli strumenti e scrive le risposte (`lib/agent.ts`).
-  - **Jev di TypeSafe AI** è un modello di decisione: non scrive testo, ma restituisce valutazioni calibrate. Jev lo usa per dare a ogni contenuto trovato punteggi di rilevanza ed engagement, sentiment, tipo di contenuto e probabilità di pain point, e per ordinarli (`lib/jev.ts`).
+  - **Jev di TypeSafe AI** è un modello di decisione: non scrive testo, ma restituisce valutazioni calibrate. Nevis lo usa per dare a ogni contenuto trovato punteggi di rilevanza ed engagement, sentiment, tipo di contenuto e probabilità di pain point, e per ordinarli (`lib/jev.ts`).
 - Gli strumenti a disposizione di Luna:
   - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite TinyFish, Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
   - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura o la pagina è generata con JavaScript, ripiega su TinyFish Fetch (browser vero, gratuito) e poi su Tavily Extract. Rifiuta indirizzi interni e localhost.
@@ -67,11 +67,11 @@ Apri http://localhost:3000.
 
 La funzione `/api/chat` ha `maxDuration = 300` secondi, così le ricerche in più passaggi hanno il tempo di finire.
 
-Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. Se Jev serve alla tua attività, valuta il piano Pro.
+Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. Se Nevis serve alla tua attività, valuta il piano Pro.
 
 ### Cronologia delle chat
 
-Jev può salvare le conversazioni in un database, così le ritrovi nella barra laterale (come nelle app di chat) su qualsiasi dispositivo.
+Nevis può salvare le conversazioni in un database, così le ritrovi nella barra laterale (come nelle app di chat) su qualsiasi dispositivo.
 
 1. Su Vercel apri il progetto, vai su **Storage → Create Database** (o **Marketplace**) e scegli **Neon** (Postgres, piano gratuito).
 2. Collegalo al progetto: Vercel aggiunge da solo la variabile `DATABASE_URL`.
@@ -83,10 +83,10 @@ La cronologia si attiva **solo se è impostata anche `JEV_ACCESS_PASSWORD`**: se
 
 ### Ricerca web gratuita
 
-Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
+Nevis non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
 
-1. **TinyFish** (`TINYFISH_API_KEY`, consigliato): registrati su https://agent.tinyfish.ai e crea una chiave nella sezione API Keys. Ricerca (Search) e lettura pagine (Fetch) sono gratuite su tutti i piani, senza carta di credito, con limiti di frequenza (decine di ricerche al minuto e un tetto giornaliero di pagine lette). Jev usa solo Search e Fetch: gli altri prodotti TinyFish (Agent, Browser) sono a pagamento e qui non vengono chiamati.
-2. **Tavily** (`TAVILY_API_KEY`, consigliato come riserva): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Jev consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Jev passa al motore successivo.
+1. **TinyFish** (`TINYFISH_API_KEY`, consigliato): registrati su https://agent.tinyfish.ai e crea una chiave nella sezione API Keys. Ricerca (Search) e lettura pagine (Fetch) sono gratuite su tutti i piani, senza carta di credito, con limiti di frequenza (decine di ricerche al minuto e un tetto giornaliero di pagine lette). Nevis usa solo Search e Fetch: gli altri prodotti TinyFish (Agent, Browser) sono a pagamento e qui non vengono chiamati.
+2. **Tavily** (`TAVILY_API_KEY`, consigliato come riserva): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Nevis consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Nevis passa al motore successivo.
 3. **SearXNG** (`SEARXNG_BASE_URL`, facoltativo): metamotore open source da ospitare tu, senza costi per ricerca. Serve un piccolo server (es. Oracle Cloud Always Free o una VPS da pochi euro al mese). Avvialo con Docker e abilita il formato JSON in `settings.yml`:
 
    ```yaml
@@ -97,9 +97,9 @@ Jev non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gra
    ```
 
    Non esporlo senza protezione: mettilo dietro un proxy con password e passa l'header in `SEARXNG_AUTH_HEADER`.
-4. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Jev te lo segnala.
+4. **DuckDuckGo** (nessuna configurazione): gratis e senza registrazione, ma non ha un'API ufficiale e blocca spesso le richieste dai server cloud. In quel caso Nevis te lo segnala.
 
-Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Jev. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi Jev prova con TinyFish Fetch (gratuito, apre la pagina in un browser vero) e poi con Tavily Extract (1 credito ogni 5 pagine), se hai le rispettive chiavi.
+Anche la lettura delle pagine (`read_page`) è gratuita: la fa direttamente il server di Nevis. Alcuni siti bloccano le letture automatiche o generano il contenuto con JavaScript; in quei casi Nevis prova con TinyFish Fetch (gratuito, apre la pagina in un browser vero) e poi con Tavily Extract (1 credito ogni 5 pagine), se hai le rispettive chiavi.
 
 Nota: ricerche e letture sono gratuite. Si pagano i due modelli: GPT-6 Luna a token con la tua chiave OpenAI (circa 0,10 $ per milione di token in input e 0,50 $ in output) e Jev secondo il tuo piano TypeSafe (una richiesta per ogni contenuto valutato).
 
@@ -107,7 +107,7 @@ Nota: ricerche e letture sono gratuite. Si pagano i due modelli: GPT-6 Luna a to
 
 Reddit ha chiuso l'accesso libero ai suoi dati: da fine ottobre 2026 non accetta nuove richieste di accesso all'API, e l'accesso anonimo viene rimosso tra gennaio e marzo 2027. Per questo:
 
-- **Di base** Jev trova le discussioni Reddit con la ricerca web (`site:reddit.com`) e può leggere i thread. Ti dice esplicitamente che è un campione di discussioni indicizzate, ordinate per pertinenza, non una classifica per voti.
+- **Di base** Nevis trova le discussioni Reddit con la ricerca web (`site:reddit.com`) e può leggere i thread. Ti dice esplicitamente che è un campione di discussioni indicizzate, ordinate per pertinenza, non una classifica per voti.
 - **Se hai già un'app Reddit approvata**, imposta `REDDIT_CLIENT_ID` e `REDDIT_CLIENT_SECRET`: si attivano gli strumenti `reddit_*`, con classifiche per voti e commenti reali tramite l'API ufficiale.
 
 ## Personalizzazione

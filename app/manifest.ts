@@ -1,10 +1,10 @@
 import type { MetadataRoute } from "next";
 
-// Rende Jev installabile come app dal browser (Android, Chrome, Edge, Safari).
+// Rende Nevis installabile come app dal browser (Android, Chrome, Edge, Safari).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Jev · Agente marketing",
-    short_name: "Jev",
+    name: "Nevis · Agente marketing",
+    short_name: "Nevis",
     description: "Agente di marketing con accesso al web e a Reddit",
     lang: "it",
     start_url: "/",

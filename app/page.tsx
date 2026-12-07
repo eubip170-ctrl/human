@@ -54,7 +54,7 @@ function authHeaders(): Record<string, string> {
 }
 
 function askPassword(): boolean {
-  const pwd = window.prompt("Password di accesso a Jev:");
+  const pwd = window.prompt("Password di accesso a Nevis:");
   if (pwd) localStorage.setItem(PASSWORD_KEY, pwd);
   return Boolean(pwd);
 }
@@ -325,8 +325,8 @@ export default function Home() {
         value={input}
         onChange={(e) => setInput(e.target.value)}
         onKeyDown={onKeyDown}
-        placeholder="Chiedi a Jev…"
-        aria-label="Messaggio per Jev"
+        placeholder="Chiedi a Nevis…"
+        aria-label="Messaggio per Nevis"
         rows={1}
         autoFocus
       />
@@ -407,9 +407,9 @@ export default function Home() {
             </button>
           )}
           <span className="logo" aria-hidden>
-            J
+            N
           </span>
-          <span className="brand-name">Jev</span>
+          <span className="brand-name">Nevis</span>
           <span className="brand-tag">Agente marketing</span>
         </div>
         <div className="topbar-actions">
@@ -430,8 +430,8 @@ export default function Home() {
 
       {installer.showIosHelp && (
         <div className="sheet-backdrop" onClick={installer.closeIosHelp}>
-          <div className="sheet" role="dialog" aria-label="Installa Jev" onClick={(e) => e.stopPropagation()}>
-            <h2>Installa Jev su iPhone o iPad</h2>
+          <div className="sheet" role="dialog" aria-label="Installa Nevis" onClick={(e) => e.stopPropagation()}>
+            <h2>Installa Nevis su iPhone o iPad</h2>
             <ol>
               <li>
                 Tocca il pulsante <strong>Condividi</strong> <ShareIcon /> nella barra di Safari.
@@ -440,7 +440,7 @@ export default function Home() {
                 Scegli <strong>Aggiungi alla schermata Home</strong>.
               </li>
               <li>
-                Tocca <strong>Aggiungi</strong>: Jev comparirà tra le tue app.
+                Tocca <strong>Aggiungi</strong>: Nevis comparirà tra le tue app.
               </li>
             </ol>
             <button className="sheet-close" onClick={installer.closeIosHelp}>
@@ -453,7 +453,7 @@ export default function Home() {
       {empty ? (
         <main className="welcome">
           <h1>Cosa vuoi scoprire oggi?</h1>
-          <p className="welcome-sub">Cerco sul web e su Reddit, faccio valutare i contenuti a Jev e ti preparo spunti di marketing.</p>
+          <p className="welcome-sub">Cerco sul web e su Reddit, valuto i contenuti che trovo e ti preparo spunti di marketing.</p>
           {composer}
           <div className="suggestions">
             {SUGGESTIONS.map((s) => (
@@ -474,7 +474,7 @@ export default function Home() {
           </main>
           <footer className="dock">
             {composer}
-            <p className="disclaimer">Jev può sbagliare: controlla sempre le fonti prima di usarle.</p>
+            <p className="disclaimer">Nevis può sbagliare: controlla sempre le fonti prima di usarle.</p>
           </footer>
         </>
       )}

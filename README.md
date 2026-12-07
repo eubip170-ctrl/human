@@ -16,7 +16,7 @@ Esempi di richieste:
   - **OpenAI GPT-6 Luna** (Responses API) conduce la ricerca, sceglie gli strumenti e scrive le risposte (`lib/agent.ts`).
   - **Jev di TypeSafe AI** è un modello di decisione: non scrive testo, ma restituisce valutazioni calibrate. Nevis lo usa per dare a ogni contenuto trovato punteggi di rilevanza ed engagement, sentiment, tipo di contenuto e probabilità di pain point, e per ordinarli (`lib/jev.ts`).
 - Gli strumenti a disposizione di Luna:
-  - `web_search`: ricerca web **gratuita** (`lib/search.ts`) tramite TinyFish, Tavily (piano free), SearXNG (self-hosted) o DuckDuckGo.
+  - `web_search`: ricerca web **gratuita** su più motori in parallelo (`lib/search.ts`): Keenable, TinyFish, LangSearch, Serper, Exa, Tavily, SearXNG o DuckDuckGo. Con `platforms` cerca solo su social e community (Reddit, X, LinkedIn, YouTube, TikTok, Instagram, Facebook, Quora, Hacker News, Medium, Substack, Trustpilot), con `sites` su domini precisi come i forum di settore.
   - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura o la pagina è generata con JavaScript, ripiega su TinyFish Fetch (browser vero, gratuito) e poi su Tavily Extract. Rifiuta indirizzi interni e localhost.
   - `jev_rank`: manda fino a 15 contenuti a Jev e riceve la classifica con i punteggi. Si attiva con `TYPESAFE_API_KEY`.
   - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
@@ -49,6 +49,9 @@ Apri http://localhost:3000.
 |---|---|---|
 | `OPENAI_API_KEY` | sì | Chiave API da [platform.openai.com](https://platform.openai.com/api-keys) |
 | `TYPESAFE_API_KEY` | sì | La tua chiave Jev, dalla console TypeSafe (sezione API Keys) |
+| `KEENABLE_API_KEY` | consigliata | Motore di ricerca con ampia quota gratuita (vedi sotto) |
+| `LANGSEARCH_API_KEY` / `SERPER_API_KEY` / `EXA_API_KEY` | no | Altri motori gratuiti: con più chiavi Nevis cerca su più motori insieme (vedi sotto) |
+| `JEV_SEARCH_ENGINES` / `JEV_SEARCH_ORDER` | no | Quanti motori interrogare insieme (default 2) e in che ordine |
 | `TINYFISH_API_KEY` | consigliata | Ricerca web e lettura pagine gratuite, senza carta di credito (vedi sotto) |
 | `TAVILY_API_KEY` | consigliata | Riserva: 1.000 ricerche/mese gratuite senza carta di credito (vedi sotto) |
 | `SEARXNG_BASE_URL` / `SEARXNG_AUTH_HEADER` | no | La tua istanza SearXNG, se ne hai una (vedi sotto) |
@@ -83,7 +86,20 @@ La cronologia si attiva **solo se è impostata anche `JEV_ACCESS_PASSWORD`**: se
 
 ### Ricerca web gratuita
 
-Nevis non usa strumenti di ricerca a pagamento: ha un suo strumento di ricerca gratuito, che prova questi motori in ordine, saltando quelli non configurati o che falliscono.
+Nevis non usa strumenti di ricerca a pagamento. A ogni ricerca interroga **in parallelo i primi 2 motori configurati** (`JEV_SEARCH_ENGINES`), unisce i risultati togliendo i doppioni e indica per ognuno quali motori l'hanno trovato. Se un motore esaurisce la quota gratuita viene messo in pausa per 15 minuti e Nevis usa gli altri. Basta una chiave, ma più ne metti più la ricerca è ampia e resistente ai limiti.
+
+Ordine di default (cambialo con `JEV_SEARCH_ORDER`, es. `serper,keenable,exa`):
+
+1. **Keenable** (`KEENABLE_API_KEY`, consigliato): quota gratuita molto ampia, senza carta di credito, indice proprio. https://keenable.ai
+2. **TinyFish** (vedi sotto).
+3. **LangSearch** (`LANGSEARCH_API_KEY`): gratuito con quota giornaliera. https://langsearch.com
+4. **Serper** (`SERPER_API_KEY`): risultati di Google, 2.500 ricerche gratuite all'iscrizione. È il più completo per trovare contenuti social indicizzati. https://serper.dev
+5. **Exa** (`EXA_API_KEY`): ricerca semantica con crediti gratuiti mensili e filtro nativo per piattaforma. https://exa.ai
+6. Tavily, SearXNG e DuckDuckGo, descritti qui sotto.
+
+Quando la ricerca riguarda più piattaforme insieme (es. Reddit e X), Nevis parte dai motori che le filtrano meglio (Exa, Tavily, Serper). Instagram, TikTok, Facebook e LinkedIn sono indicizzati solo in parte dai motori di ricerca e spesso non si leggono senza login: Nevis lo segnala.
+
+Dettagli sugli altri motori:
 
 1. **TinyFish** (`TINYFISH_API_KEY`, consigliato): registrati su https://agent.tinyfish.ai e crea una chiave nella sezione API Keys. Ricerca (Search) e lettura pagine (Fetch) sono gratuite su tutti i piani, senza carta di credito, con limiti di frequenza (decine di ricerche al minuto e un tetto giornaliero di pagine lette). Nevis usa solo Search e Fetch: gli altri prodotti TinyFish (Agent, Browser) sono a pagamento e qui non vengono chiamati.
 2. **Tavily** (`TAVILY_API_KEY`, consigliato come riserva): registrati su https://tavily.com. Il piano gratuito dà 1.000 crediti al mese senza carta di credito, ed è consentito anche l'uso commerciale. Ogni ricerca di Nevis consuma 1 credito (modalità "basic", impostata nel codice). Non attivare il pagamento a consumo se vuoi restare a costo zero: a quota finita Nevis passa al motore successivo.

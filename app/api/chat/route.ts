@@ -1,7 +1,8 @@
 import OpenAI from "openai";
-import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import type { AgentEvent } from "@/lib/agent";
+import { passwordOk } from "@/lib/auth";
+import { appendToChat, historyStatus, titleFrom, type StoredMessage } from "@/lib/history";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -18,16 +19,9 @@ const Body = z.object({
     )
     .min(1)
     .max(60),
+  // Id della chat in cui salvare lo scambio (facoltativo: senza, non si salva).
+  chatId: z.uuid().optional(),
 });
-
-function passwordOk(req: Request): boolean {
-  const expected = process.env.JEV_ACCESS_PASSWORD;
-  if (!expected) return true;
-  const given = req.headers.get("x-jev-password") ?? "";
-  const a = Buffer.from(given);
-  const b = Buffer.from(expected);
-  return a.length === b.length && timingSafeEqual(a, b);
-}
 
 function describeError(err: unknown): string {
   if (err instanceof Error && /Missing credentials|OPENAI_API_KEY/.test(err.message)) {
@@ -69,15 +63,28 @@ async function handle(req: Request) {
   // Import dinamico: se un modulo fallisce al caricamento, l'errore arriva al catch qui sopra.
   const { runJev } = await import("@/lib/agent");
 
+  const chatId = historyStatus() === "ok" ? parsed.data.chatId : undefined;
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream<Uint8Array>({
     async start(controller) {
-      const emit = (event: AgentEvent) => {
+      // La risposta viene ricostruita anche qui, per salvarla nella cronologia.
+      const reply: StoredMessage = { role: "assistant", content: "", steps: [], sources: [] };
+      const send = (event: AgentEvent) => {
         try {
           controller.enqueue(encoder.encode(JSON.stringify(event) + "\n"));
         } catch {
           // il client ha chiuso la connessione
         }
+      };
+      const emit = (event: AgentEvent) => {
+        if (event.type === "text") reply.content += event.text;
+        else if (event.type === "status") reply.steps!.push(event.label);
+        else if (event.type === "sources") {
+          const seen = new Set(reply.sources!.map((s) => s.url));
+          reply.sources!.push(...event.sources.filter((s) => !seen.has(s.url)));
+        } else if (event.type === "error") reply.error = event.message;
+        send(event);
       };
       try {
         await runJev(history, emit, req.signal);
@@ -87,7 +94,19 @@ async function handle(req: Request) {
           emit({ type: "error", message: describeError(err) });
         }
       } finally {
-        emit({ type: "done" });
+        if (chatId) {
+          const question = history.at(-1)!;
+          try {
+            await appendToChat(chatId, titleFrom(history[0].content), [
+              { role: "user", content: question.content },
+              reply,
+            ]);
+          } catch (err) {
+            console.error("[jev] salvataggio chat fallito", err);
+            send({ type: "error", message: "Risposta non salvata nella cronologia: database non raggiungibile." });
+          }
+        }
+        send({ type: "done" });
         try {
           controller.close();
         } catch {

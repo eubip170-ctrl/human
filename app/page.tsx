@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -34,6 +34,49 @@ const SUGGESTIONS = [
 ];
 
 const PASSWORD_KEY = "jev-password";
+
+interface ChatSummary {
+  id: string;
+  title: string;
+  updated_at: string;
+}
+
+type HistoryState =
+  | { status: "loading" }
+  | { status: "off" } // database o password non configurati sul server
+  | { status: "locked" } // serve la password
+  | { status: "error"; message: string }
+  | { status: "ready"; chats: ChatSummary[] };
+
+function authHeaders(): Record<string, string> {
+  const pwd = localStorage.getItem(PASSWORD_KEY);
+  return pwd ? { "x-jev-password": pwd } : {};
+}
+
+function askPassword(): boolean {
+  const pwd = window.prompt("Password di accesso a Jev:");
+  if (pwd) localStorage.setItem(PASSWORD_KEY, pwd);
+  return Boolean(pwd);
+}
+
+/** Raggruppa le chat come nelle app di chat: oggi, ieri, ultimi 7 giorni, più vecchie. */
+function groupChats(chats: ChatSummary[]) {
+  const startOfToday = new Date();
+  startOfToday.setHours(0, 0, 0, 0);
+  const day = 24 * 60 * 60 * 1000;
+  const groups: { label: string; chats: ChatSummary[] }[] = [
+    { label: "Oggi", chats: [] },
+    { label: "Ieri", chats: [] },
+    { label: "Ultimi 7 giorni", chats: [] },
+    { label: "Meno recenti", chats: [] },
+  ];
+  for (const c of chats) {
+    const t = new Date(c.updated_at).getTime();
+    const i = t >= startOfToday.getTime() ? 0 : t >= startOfToday.getTime() - day ? 1 : t >= startOfToday.getTime() - 6 * day ? 2 : 3;
+    groups[i].chats.push(c);
+  }
+  return groups.filter((g) => g.chats.length > 0);
+}
 
 // Evento non standard di Chrome/Edge/Android per proporre l'installazione.
 interface InstallPromptEvent extends Event {
@@ -93,6 +136,26 @@ export default function Home() {
   const bottomRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const installer = useInstall();
+  const [chatId, setChatId] = useState<string | null>(null);
+  const [history, setHistory] = useState<HistoryState>({ status: "loading" });
+  const [drawerOpen, setDrawerOpen] = useState(false);
+
+  const loadChats = useCallback(async () => {
+    try {
+      const res = await fetch("/api/chats", { headers: authHeaders(), cache: "no-store" });
+      if (res.status === 401) return setHistory({ status: "locked" });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) return setHistory({ status: "error", message: data.error || `Errore HTTP ${res.status}` });
+      if (!data.enabled) return setHistory({ status: "off" });
+      setHistory({ status: "ready", chats: data.chats });
+    } catch {
+      setHistory({ status: "error", message: "Connessione non riuscita" });
+    }
+  }, []);
+
+  useEffect(() => {
+    loadChats();
+  }, [loadChats]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -117,8 +180,11 @@ export default function Home() {
     const prompt = text.trim();
     if (!prompt || busy) return;
 
-    const history: Message[] = [...messages, { role: "user", content: prompt }];
-    setMessages([...history, { role: "assistant", content: "", steps: [], sources: [] }]);
+    const id = chatId ?? crypto.randomUUID();
+    if (!chatId) setChatId(id);
+
+    const turns: Message[] = [...messages, { role: "user", content: prompt }];
+    setMessages([...turns, { role: "assistant", content: "", steps: [], sources: [] }]);
     setInput("");
     setBusy(true);
 
@@ -126,13 +192,9 @@ export default function Home() {
     abortRef.current = controller;
 
     try {
-      let res = await post(history, controller.signal);
-      if (res.status === 401) {
-        const pwd = window.prompt("Password di accesso a Jev:");
-        if (pwd) {
-          localStorage.setItem(PASSWORD_KEY, pwd);
-          res = await post(history, controller.signal);
-        }
+      let res = await post(turns, id, controller.signal);
+      if (res.status === 401 && askPassword()) {
+        res = await post(turns, id, controller.signal);
       }
       if (!res.ok || !res.body) {
         const data = await res.json().catch(() => ({}));
@@ -160,19 +222,19 @@ export default function Home() {
       setBusy(false);
       abortRef.current = null;
       textareaRef.current?.focus();
+      // La chat è stata salvata dal server: aggiorniamo l'elenco.
+      if (history.status !== "off") loadChats();
     }
   }
 
-  function post(history: Message[], signal: AbortSignal) {
-    const headers: Record<string, string> = { "Content-Type": "application/json" };
-    const pwd = localStorage.getItem(PASSWORD_KEY);
-    if (pwd) headers["x-jev-password"] = pwd;
+  function post(turns: Message[], id: string, signal: AbortSignal) {
     return fetch("/api/chat", {
       method: "POST",
-      headers,
+      headers: { "Content-Type": "application/json", ...authHeaders() },
       signal,
       body: JSON.stringify({
-        messages: history
+        chatId: id,
+        messages: turns
           .filter((m) => m.content.trim())
           .map(({ role, content }) => ({ role, content })),
       }),
@@ -210,11 +272,45 @@ export default function Home() {
   function newChat() {
     abortRef.current?.abort();
     setMessages([]);
+    setChatId(null);
     setInput("");
+    setDrawerOpen(false);
     textareaRef.current?.focus();
   }
 
+  async function openChat(id: string) {
+    if (busy) return;
+    setDrawerOpen(false);
+    if (id === chatId) return;
+    const res = await fetch(`/api/chats/${id}`, { headers: authHeaders(), cache: "no-store" }).catch(() => null);
+    const data = res ? await res.json().catch(() => ({})) : {};
+    if (!res?.ok) {
+      window.alert(data.error || "Impossibile aprire la chat");
+      if (res?.status === 404) loadChats();
+      return;
+    }
+    setMessages(data.messages as Message[]);
+    setChatId(id);
+    setInput("");
+  }
+
+  async function removeChat(id: string) {
+    if (!window.confirm("Eliminare questa chat? Non si potrà recuperare.")) return;
+    const res = await fetch(`/api/chats/${id}`, { method: "DELETE", headers: authHeaders() }).catch(() => null);
+    if (!res || (!res.ok && res.status !== 404)) {
+      window.alert("Eliminazione non riuscita, riprova.");
+      return;
+    }
+    if (id === chatId) newChat();
+    loadChats();
+  }
+
+  function unlock() {
+    if (askPassword()) loadChats();
+  }
+
   const empty = messages.length === 0;
+  const sidebarOn = history.status !== "off" && history.status !== "loading";
 
   const composer = (
     <form
@@ -247,9 +343,69 @@ export default function Home() {
   );
 
   return (
-    <div className="app">
+    <div className={`app${sidebarOn ? " with-sidebar" : ""}`}>
+      {sidebarOn && (
+        <>
+          <aside className={`sidebar${drawerOpen ? " open" : ""}`} aria-label="Cronologia chat">
+            <div className="sidebar-head">
+              <button className="sidebar-new" onClick={newChat} disabled={busy && empty}>
+                <PencilIcon />
+                <span>Nuova chat</span>
+              </button>
+              <button className="icon-only drawer-close" onClick={() => setDrawerOpen(false)} aria-label="Chiudi cronologia">
+                <CloseIcon />
+              </button>
+            </div>
+            <nav className="chat-list">
+              {history.status === "ready" &&
+                (history.chats.length === 0 ? (
+                  <p className="sidebar-note">Le tue conversazioni compariranno qui.</p>
+                ) : (
+                  groupChats(history.chats).map((g) => (
+                    <div key={g.label} className="chat-group">
+                      <div className="chat-group-label">{g.label}</div>
+                      {g.chats.map((c) => (
+                        <div key={c.id} className={`chat-item${c.id === chatId ? " active" : ""}`}>
+                          <button className="chat-open" onClick={() => openChat(c.id)} title={c.title} disabled={busy}>
+                            {c.title}
+                          </button>
+                          <button className="chat-delete" onClick={() => removeChat(c.id)} aria-label={`Elimina la chat ${c.title}`} title="Elimina" disabled={busy && c.id === chatId}>
+                            <TrashIcon />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  ))
+                ))}
+              {history.status === "locked" && (
+                <div className="sidebar-note">
+                  <p>Inserisci la password per vedere le chat salvate.</p>
+                  <button className="icon-button" onClick={unlock}>
+                    Inserisci password
+                  </button>
+                </div>
+              )}
+              {history.status === "error" && (
+                <div className="sidebar-note">
+                  <p>Cronologia non disponibile: {history.message}.</p>
+                  <button className="icon-button" onClick={loadChats}>
+                    Riprova
+                  </button>
+                </div>
+              )}
+            </nav>
+          </aside>
+          {drawerOpen && <div className="drawer-backdrop" onClick={() => setDrawerOpen(false)} />}
+        </>
+      )}
+
       <header className="topbar">
         <div className="brand">
+          {sidebarOn && (
+            <button className="icon-only menu-button" onClick={() => setDrawerOpen(true)} aria-label="Apri cronologia chat">
+              <MenuIcon />
+            </button>
+          )}
           <span className="logo" aria-hidden>
             J
           </span>
@@ -264,7 +420,7 @@ export default function Home() {
             </button>
           )}
           {!empty && (
-            <button className="icon-button" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
+            <button className="icon-button newchat-top" onClick={newChat} aria-label="Nuova chat" title="Nuova chat">
               <PencilIcon />
               <span>Nuova chat</span>
             </button>
@@ -459,6 +615,21 @@ const DownloadIcon = () => (
 const ShareIcon = () => (
   <svg {...iconProps} width={16} height={16} style={{ verticalAlign: "-2px" }}>
     <path d="M12 3v13M8 7l4-4 4 4M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" />
+  </svg>
+);
+const MenuIcon = () => (
+  <svg {...iconProps} width={20} height={20}>
+    <path d="M4 7h16M4 12h16M4 17h10" />
+  </svg>
+);
+const CloseIcon = () => (
+  <svg {...iconProps}>
+    <path d="M18 6 6 18M6 6l12 12" />
+  </svg>
+);
+const TrashIcon = () => (
+  <svg {...iconProps} width={15} height={15}>
+    <path d="M3 6h18M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
   </svg>
 );
 const PencilIcon = () => (

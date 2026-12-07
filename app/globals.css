@@ -598,6 +598,190 @@ details[open] > summary .chevron {
 }
 
 /* ------------------------------------------------------------------ */
+/* Cronologia (barra laterale)                                         */
+/* ------------------------------------------------------------------ */
+
+.sidebar {
+  position: fixed;
+  inset: 0 auto 0 0;
+  z-index: 30;
+  width: 264px;
+  display: flex;
+  flex-direction: column;
+  background: var(--surface);
+  border-right: 1px solid var(--border);
+}
+
+.app.with-sidebar {
+  padding-left: 264px;
+}
+
+.sidebar-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 10px 6px;
+}
+
+.sidebar-new {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  font-size: 14px;
+  font-weight: 500;
+  text-align: left;
+}
+
+.sidebar-new:hover:not(:disabled) {
+  background: var(--surface-hover);
+}
+
+.icon-only {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.icon-only:hover {
+  background: var(--surface-hover);
+  color: var(--text);
+}
+
+.drawer-close,
+.menu-button {
+  display: none;
+}
+
+.chat-list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 4px 10px 16px;
+}
+
+.chat-group {
+  margin-top: 14px;
+}
+
+.chat-group-label {
+  padding: 0 10px 4px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.chat-item {
+  position: relative;
+  display: flex;
+  align-items: center;
+  border-radius: 10px;
+}
+
+.chat-item:hover,
+.chat-item.active {
+  background: var(--surface-hover);
+}
+
+.chat-open {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: none;
+  background: transparent;
+  font-size: 14px;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.chat-delete {
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  margin-right: 4px;
+  border: none;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  opacity: 0;
+}
+
+.chat-item:hover .chat-delete,
+.chat-item.active .chat-delete,
+.chat-delete:focus-visible {
+  opacity: 1;
+}
+
+.chat-delete:hover {
+  color: var(--error-text);
+}
+
+.sidebar-note {
+  margin: 14px 10px;
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.sidebar-note p {
+  margin: 0 0 10px;
+}
+
+.drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+@media (min-width: 901px) {
+  .with-sidebar .newchat-top {
+    display: none;
+  }
+}
+
+@media (max-width: 900px) {
+  .app.with-sidebar {
+    padding-left: 0;
+  }
+
+  .sidebar {
+    width: min(300px, 85vw);
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+  }
+
+  .sidebar.open {
+    transform: none;
+    box-shadow: var(--shadow);
+  }
+
+  .drawer-close,
+  .menu-button {
+    display: grid;
+  }
+
+  .menu-button {
+    margin: 0 2px 0 -8px;
+  }
+
+  .chat-delete {
+    opacity: 1;
+  }
+}
+
+/* ------------------------------------------------------------------ */
 /* Istruzioni di installazione (iPhone/iPad)                           */
 /* ------------------------------------------------------------------ */
 

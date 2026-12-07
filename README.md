@@ -55,6 +55,7 @@ Apri http://localhost:3000.
 | `REDDIT_CLIENT_ID` / `REDDIT_CLIENT_SECRET` | no | Solo se hai già un'app Reddit approvata (vedi sotto) |
 | `REDDIT_USER_AGENT` | no | Es. `web:jev-marketing-agent:v0.1 (by /u/tuo_username)` |
 | `JEV_ACCESS_PASSWORD` | consigliata | Protegge l'app con una password, così nessun altro consuma i tuoi crediti API |
+| `DATABASE_URL` | no | Database Postgres per la cronologia delle chat (vedi sotto). Con Neon dal Marketplace di Vercel si imposta da solo |
 | `OPENAI_MODEL` | no | Modello OpenAI (default `gpt-6-luna`) |
 | `JEV_MODEL` | no | Versione di Jev (default `jev-latest`; es. `jev-1.14.0` per fissarla) |
 | `JEV_MAX_WEB_SEARCHES` | no | Ricerche web massime per domanda (default 8) |
@@ -67,6 +68,18 @@ Apri http://localhost:3000.
 La funzione `/api/chat` ha `maxDuration = 300` secondi, così le ricerche in più passaggi hanno il tempo di finire.
 
 Nota: il piano gratuito Hobby di Vercel è per uso personale o non commerciale. Se Jev serve alla tua attività, valuta il piano Pro.
+
+### Cronologia delle chat
+
+Jev può salvare le conversazioni in un database, così le ritrovi nella barra laterale (come nelle app di chat) su qualsiasi dispositivo.
+
+1. Su Vercel apri il progetto, vai su **Storage → Create Database** (o **Marketplace**) e scegli **Neon** (Postgres, piano gratuito).
+2. Collegalo al progetto: Vercel aggiunge da solo la variabile `DATABASE_URL`.
+3. Rifai il deploy. La tabella `jev_chats` viene creata automaticamente alla prima richiesta.
+
+Va bene anche qualsiasi altro Postgres compatibile con Neon: basta impostare `DATABASE_URL`.
+
+La cronologia si attiva **solo se è impostata anche `JEV_ACCESS_PASSWORD`**: senza password chiunque abbia il link potrebbe leggere tutte le chat. Le chat sono condivise tra tutti quelli che conoscono la password.
 
 ### Ricerca web gratuita
 

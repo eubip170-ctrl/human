@@ -8,11 +8,11 @@ export const dynamic = "force-dynamic";
 export async function GET(req: Request) {
   const status = historyStatus();
   if (status !== "ok") return Response.json({ enabled: false, reason: status });
-  if (!passwordOk(req)) return Response.json({ error: "Wrong password" }, { status: 401 });
+  if (!passwordOk(req)) return Response.json({ error: "Password errata" }, { status: 401 });
   try {
     return Response.json({ enabled: true, chats: await listChats() });
   } catch (err) {
-    console.error("[nevis] history unavailable", err);
-    return Response.json({ error: "Database unreachable" }, { status: 503 });
+    console.error("[jev] cronologia non disponibile", err);
+    return Response.json({ error: "Database non raggiungibile" }, { status: 503 });
   }
 }

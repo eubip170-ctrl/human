@@ -55,7 +55,7 @@ export function setQueryForTests(q: Query) {
 function getQuery(): Query {
   if (!query) {
     const url = databaseUrl();
-    if (!url) throw new Error("Database not configured (DATABASE_URL)");
+    if (!url) throw new Error("Database non configurato (DATABASE_URL)");
     const sql = neon(url);
     query = (text, params) => sql.query(text, params ?? []) as Promise<Record<string, unknown>[]>;
   }
@@ -85,7 +85,7 @@ async function ensureSchema() {
 
 export function titleFrom(text: string): string {
   const line = text.replace(/\s+/g, " ").trim();
-  return line.length > 80 ? `${line.slice(0, 77)}…` : line || "New chat";
+  return line.length > 80 ? `${line.slice(0, 77)}…` : line || "Nuova chat";
 }
 
 export async function listChats(limit = 200): Promise<ChatSummary[]> {

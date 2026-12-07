@@ -102,7 +102,7 @@ function pickEngines(domains: string[]): Engine[] {
 export async function webSearch(opts: SearchOptions): Promise<SearchResponse> {
   const domains = [...new Set((opts.domains ?? []).map((d) => d.toLowerCase()))];
   const engines = pickEngines(domains);
-  if (engines.length === 0) throw new Error("All search engines are paused because their quota is used up: try again in a few minutes");
+  if (engines.length === 0) throw new Error("Tutti i motori di ricerca sono in pausa per quota esaurita: riprova tra qualche minuto");
   const fanout = Math.max(1, Number(process.env.JEV_SEARCH_ENGINES) || 2);
   // DuckDuckGo resta solo come ultima riserva: non lo affianchiamo ai motori con chiave.
   const keyed = engines.filter((e) => e.id !== "duckduckgo");
@@ -116,11 +116,11 @@ export async function webSearch(opts: SearchOptions): Promise<SearchResponse> {
     try {
       const results = await e.run(withDomains(opts, domains, e.domains));
       lists.push({ id: e.id, results });
-      if (results.length === 0) failures.push(`${e.id}: no results`);
+      if (results.length === 0) failures.push(`${e.id}: nessun risultato`);
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (err instanceof QuotaError) cooldown.set(e.id, Date.now() + COOLDOWN_MS);
-      console.warn(`[nevis] ${e.id} search failed:`, message);
+      console.warn(`[nevis] ricerca ${e.id} fallita:`, message);
       failures.push(message.toLowerCase().startsWith(e.id) ? message : `${e.id}: ${message}`);
     }
   };
@@ -134,7 +134,7 @@ export async function webSearch(opts: SearchOptions): Promise<SearchResponse> {
 
   const used = lists.filter((l) => l.results.length > 0);
   if (used.length === 0 && failures.length > 0 && lists.length === 0) {
-    throw new Error(`Web search failed (${failures.join("; ")})`);
+    throw new Error(`Ricerca web non riuscita (${failures.join("; ")})`);
   }
 
   // Ordine dei motori come da preferenza, poi risultati alternati per posizione.
@@ -216,9 +216,9 @@ async function postJson(url: string, name: string, headers: Record<string, strin
 
 async function checkResponse(res: Response, name: string) {
   if (res.status === 429 || res.status === 402) {
-    throw new QuotaError(`${name}: quota or rate limit reached (HTTP ${res.status})`);
+    throw new QuotaError(`${name}: quota o limite di richieste raggiunto (HTTP ${res.status})`);
   }
-  if (res.status === 401 || res.status === 403) throw new Error(`${name}: invalid key or no access (HTTP ${res.status})`);
+  if (res.status === 401 || res.status === 403) throw new Error(`${name}: chiave non valida o senza accesso (HTTP ${res.status})`);
   if (!res.ok) throw new Error(`${name} HTTP ${res.status}`);
   return (await res.json()) as Record<string, unknown>;
 }
@@ -411,7 +411,7 @@ async function searxngSearch(opts: SearchOptions): Promise<SearchResult[]> {
   if (process.env.SEARXNG_AUTH_HEADER) headers.Authorization = process.env.SEARXNG_AUTH_HEADER;
 
   const res = await fetch(url, { headers, signal: AbortSignal.timeout(15_000), cache: "no-store" });
-  if (res.status === 403) throw new Error("SearXNG HTTP 403: enable the json format in settings.yml");
+  if (res.status === 403) throw new Error("SearXNG HTTP 403: abilita il formato json in settings.yml");
   const data = await checkResponse(res, "SearXNG");
   return toResults(
     data.results,
@@ -436,7 +436,7 @@ async function duckDuckGoSearch(opts: SearchOptions): Promise<SearchResult[]> {
     headers: {
       "Content-Type": "application/x-www-form-urlencoded",
       "User-Agent": UA,
-      "Accept-Language": "en-US,en;q=0.9",
+      "Accept-Language": "it-IT,it;q=0.9,en;q=0.8",
     },
     body: form.toString(),
     signal: AbortSignal.timeout(15_000),
@@ -448,7 +448,7 @@ async function duckDuckGoSearch(opts: SearchOptions): Promise<SearchResult[]> {
 
   if (results.length === 0 && /anomaly|captcha|challenge/i.test(html)) {
     throw new Error(
-      "DuckDuckGo blocked the automated search: configure at least one engine with a free key (e.g. KEENABLE_API_KEY).",
+      "DuckDuckGo ha bloccato la ricerca automatica: configura almeno un motore con chiave gratuita (es. KEENABLE_API_KEY).",
     );
   }
   return results;

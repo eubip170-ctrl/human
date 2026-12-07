@@ -3,10 +3,10 @@ import type { MetadataRoute } from "next";
 // Rende Nevis installabile come app dal browser (Android, Chrome, Edge, Safari).
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Nevis · AI marketing research",
+    name: "Nevis · Agente marketing",
     short_name: "Nevis",
-    description: "Free AI agent that finds and ranks what people say on Reddit, X, forums and the web",
-    lang: "en",
+    description: "Agente di marketing con accesso al web e a Reddit",
+    lang: "it",
     start_url: "/",
     scope: "/",
     display: "standalone",

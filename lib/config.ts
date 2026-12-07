@@ -4,4 +4,4 @@
  * e rifai il deploy: la variabile JEV_ACCESS_PASSWORD e le chat salvate nel
  * database restano dove sono.
  */
-export const PUBLIC_MODE = true;
+export const PUBLIC_MODE = false;

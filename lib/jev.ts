@@ -31,7 +31,7 @@ interface JevResponse {
 
 function apiKey(): string {
   const key = process.env.TYPESAFE_API_KEY || process.env.TYPESAFE_AI_API_KEY;
-  if (!key) throw new Error("Missing Jev key: set TYPESAFE_API_KEY");
+  if (!key) throw new Error("Chiave Jev mancante: imposta TYPESAFE_API_KEY");
   return key;
 }
 
@@ -55,9 +55,9 @@ async function decide(
     } catch {
       // risposta non JSON
     }
-    if (res.status === 401 || res.status === 403) throw new Error(`Invalid Jev key or no access (HTTP ${res.status})`);
-    if (res.status === 429) throw new Error("Jev rate limit reached, try again shortly");
-    throw new Error(`Jev error HTTP ${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+    if (res.status === 401 || res.status === 403) throw new Error(`Chiave Jev non valida o senza accesso (HTTP ${res.status})`);
+    if (res.status === 429) throw new Error("Limite di richieste Jev raggiunto, riprova tra poco");
+    throw new Error(`Errore Jev HTTP ${res.status}: ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
   }
   return (await res.json()) as JevResponse;
 }
@@ -81,60 +81,60 @@ export interface ExtraQuestion {
 }
 
 const RELEVANCE_LEVELS = [
-  "Not relevant to the goal at all",
-  "Barely relevant: only touches the topic in passing",
-  "Fairly relevant",
-  "Very relevant",
-  "Perfectly relevant and useful for the goal",
+  "Per niente pertinente all'obiettivo",
+  "Poco pertinente: tocca il tema solo di sfuggita",
+  "Abbastanza pertinente",
+  "Molto pertinente",
+  "Perfettamente pertinente e utile per l'obiettivo",
 ];
 
 const ENGAGEMENT_LEVELS = [
-  "Flat content, unlikely to generate interaction",
-  "Limited interest",
-  "Moderate interest",
-  "Likely to spark discussion",
-  "Highly engaging: strong potential for discussion and sharing",
+  "Contenuto piatto, difficilmente genera interazioni",
+  "Interesse limitato",
+  "Interesse medio",
+  "Probabile che generi discussione",
+  "Molto coinvolgente: forte potenziale di discussione e condivisione",
 ];
 
 function baseQuestions(goal: string, extra?: ExtraQuestion): Record<string, JevQuestion> {
   const questions: Record<string, JevQuestion> = {
     relevance: {
       type: "score",
-      instructions: `How relevant is this content to the marketer's goal: "${goal}"?`,
+      instructions: `Quanto è pertinente questo contenuto rispetto all'obiettivo del marketer: "${goal}"?`,
       criteria: RELEVANCE_LEVELS,
     },
     engagement: {
       type: "score",
-      instructions: "How likely is this content to spark discussion, comments or shares among its audience?",
+      instructions: "Quanto è probabile che questo contenuto generi discussione, commenti o condivisioni nel suo pubblico?",
       criteria: ENGAGEMENT_LEVELS,
     },
     sentiment: {
       type: "choice",
-      instructions: "What is the prevailing tone of the content?",
+      instructions: "Qual è il tono prevalente del contenuto?",
       criteria: {
-        positive: "Enthusiastic, satisfied, optimistic",
-        neutral: "Informative, with no prevailing emotion",
-        negative: "Critical, frustrated, worried",
-        mixed: "Conflicting opinions or emotions",
+        positivo: "Entusiasta, soddisfatto, ottimista",
+        neutro: "Informativo, senza un'emozione prevalente",
+        negativo: "Critico, frustrato, preoccupato",
+        misto: "Opinioni o emozioni contrastanti",
       },
     },
     content_type: {
       type: "choice",
-      instructions: "What type of content is it?",
+      instructions: "Che tipo di contenuto è?",
       criteria: {
-        question: "Someone asks for help or an opinion",
-        advice: "Guide, tutorial or recommendation",
-        experience: "Account of a personal experience",
-        news: "News, announcement or market data",
-        complaint: "Criticism of or problem with a product, service or situation",
-        opinion: "Analysis, prediction or discussion of opinions",
-        promotion: "Promotional or advertising content",
+        domanda: "Qualcuno chiede aiuto o un parere",
+        consiglio: "Guida, tutorial o raccomandazione",
+        esperienza: "Racconto di un'esperienza personale",
+        notizia: "Notizia, annuncio o dato di mercato",
+        lamentela: "Critica o problema con un prodotto, servizio o situazione",
+        opinione: "Analisi, previsione o discussione di opinioni",
+        promozione: "Contenuto promozionale o pubblicitario",
       },
     },
     pain_point: {
       type: "noul",
       instructions:
-        "Does the content express a concrete problem, need or frustration that a product or service could solve?",
+        "Il contenuto esprime un problema, un bisogno o una frustrazione concreta che un prodotto o servizio potrebbe risolvere?",
     },
   };
 
@@ -185,11 +185,11 @@ export async function rankItems(
 
   const evaluate = async (item: RankItem) => {
     const state = {
-      marketer_goal: goal,
-      content: {
-        title: item.title,
-        source: item.source || hostname(item.url),
-        text: item.text ? item.text.slice(0, MAX_TEXT_CHARS) : undefined,
+      obiettivo_del_marketer: goal,
+      contenuto: {
+        titolo: item.title,
+        fonte: item.source || hostname(item.url),
+        testo: item.text ? item.text.slice(0, MAX_TEXT_CHARS) : undefined,
       },
     };
     try {
@@ -233,7 +233,7 @@ export async function rankItems(
   return {
     evaluated_by: `TypeSafe ${MODEL}`,
     goal,
-    note: "Scores computed by Jev: report them exactly as they are, without changing them.",
+    note: "Punteggi calcolati da Jev: riportali così come sono, senza modificarli.",
     ranking: results,
   };
 }

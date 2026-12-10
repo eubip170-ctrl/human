@@ -8,6 +8,8 @@ Esempi di richieste:
 - "Di cosa si lamentano gli utenti di r/personalfinance riguardo alle app di budgeting?"
 - "Quali sono i trend di marketing su TikTok di questo mese? Dammi 5 idee di contenuto"
 - "Come parlano di [brand/competitor] online? Quali pain point emergono?"
+- "Fai la radiografia di [sito del competitor]: stack di marketing, pixel pubblicitari, sottodomini nuovi"
+- "Com'è cambiata negli ultimi due anni la pagina prezzi di [competitor]?"
 
 ## Come funziona
 
@@ -18,6 +20,13 @@ Esempi di richieste:
 - Gli strumenti a disposizione di Luna:
   - `web_search`: ricerca web **gratuita** su più motori in parallelo (`lib/search.ts`): Keenable, TinyFish, LangSearch, Serper, Exa, Tavily, SearXNG o DuckDuckGo. Con `platforms` cerca solo su social e community (Reddit, X, LinkedIn, YouTube, TikTok, Instagram, Facebook, Quora, Hacker News, Medium, Substack, Trustpilot), con `sites` su domini precisi come i forum di settore.
   - `read_page`: lettura **gratuita** delle pagine (`lib/reader.ts`): scarica la pagina dal server e ne estrae il testo con Mozilla Readability. Se il sito blocca la lettura o la pagina è generata con JavaScript, ripiega su TinyFish Fetch (browser vero, gratuito) e poi su Tavily Extract. Rifiuta indirizzi interni e localhost.
+  - `osint`: intelligence su fonti pubbliche e **gratuite**, senza chiavi (`lib/osint.ts`, spunto: [OSINT Framework](https://osintframework.com/)). Serve per l'analisi dei competitor:
+    - `tech`: lo stack di marketing di un sito (CMS, analytics, pixel di Meta, TikTok, LinkedIn e Google Ads, CRM, email marketing, chat, consenso cookie, pagamenti, CDN), gli ID di tracciamento (GA4, GTM, Meta Pixel: se sono uguali su siti diversi, dietro c'è spesso lo stesso proprietario o la stessa agenzia) e i profili social. Se trova pixel pubblicitari, Nevis indica dove vedere le inserzioni (Meta Ad Library, TikTok Creative Center, Google Ads Transparency Center, LinkedIn Ad Library).
+    - `history`: com'è cambiata una pagina nel tempo (prezzi, offerte, messaggi) dalla Wayback Machine, con i link alle versioni da confrontare; con `list_pages` tutte le pagine archiviate del sito, anche quelle rimosse (vecchie landing e campagne).
+    - `subdomains`: i sottodomini nuovi dai certificati pubblici (crt.sh), che spesso anticipano lanci, campagne o nuovi mercati.
+    - `domain`: età e registrazione del dominio (RDAP o WHOIS), provider email, SPF/DMARC e servizi SaaS verificati nei DNS (Google, Meta, HubSpot, Microsoft, Atlassian…).
+    - `company` e `vat`: registro LEI (GLEIF) con sede e capogruppo, e verifica della partita IVA europea nel VIES. `url` dice dove porta un link, `ip` chi ospita un server.
+    - Di proposito non cerca persone (niente ricerche per nome, telefono o username). Massimo 10 controlli per domanda (`JEV_MAX_OSINT`).
   - `jev_rank`: manda fino a 15 contenuti a Jev e riceve la classifica con i punteggi. Si attiva con `TYPESAFE_API_KEY`.
   - `reddit_top_posts`, `reddit_search`, `reddit_post_comments` (facoltativi): leggono Reddit tramite l'API ufficiale (`lib/reddit.ts`) con punteggi e commenti reali. Si attivano solo con le credenziali di un'app Reddit già approvata (vedi sotto).
 - L'agente decide da solo quali strumenti usare e in che ordine. L'interfaccia mostra in tempo reale le azioni in corso ("Web · cerco …", "Jev · valuto 12 contenuti") e le fonti consultate.
@@ -63,6 +72,7 @@ Apri http://localhost:3000.
 | `JEV_MODEL` | no | Versione di Jev (default `jev-latest`; es. `jev-1.14.0` per fissarla) |
 | `JEV_MAX_WEB_SEARCHES` | no | Ricerche web massime per domanda (default 8) |
 | `JEV_MAX_PAGE_READS` | no | Pagine lette massime per domanda (default 6) |
+| `JEV_MAX_OSINT` | no | Controlli OSINT massimi per domanda (default 10) |
 | `JEV_MAX_PAGE_CHARS` | no | Caratteri massimi passati al modello per pagina (default 20000) |
 | `OPENAI_REASONING_EFFORT` | no | `none` / `low` / `medium` / `high` / `xhigh` / `max` (default `low`): più alto = ragionamento più accurato ma più lento e costoso |
 

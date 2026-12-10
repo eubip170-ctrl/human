@@ -31,6 +31,14 @@ const SUGGESTIONS = [
   { title: "Pain point degli utenti", text: "Di cosa si lamentano gli utenti di r/personalfinance riguardo alle app di budgeting?" },
   { title: "Trend del mese", text: "Quali sono i trend di marketing su TikTok di questo mese? Dammi 5 idee di contenuto" },
   { title: "Analisi competitor", text: "Analizza come parlano di Notion su Reddit e cosa potrebbe sfruttare un competitor" },
+  {
+    title: "Radiografia di un competitor",
+    text: "Fai l'analisi OSINT di notion.com: stack di marketing e pixel pubblicitari, sottodomini nuovi, servizi che usa e su quali canali fa pubblicità",
+  },
+  {
+    title: "Storia dei prezzi",
+    text: "Com'è cambiata negli ultimi due anni la pagina prezzi di notion.com? Confronta le versioni archiviate",
+  },
 ];
 
 const PASSWORD_KEY = "jev-password";
@@ -453,7 +461,7 @@ export default function Home() {
       {empty ? (
         <main className="welcome">
           <h1>Cosa vuoi scoprire oggi?</h1>
-          <p className="welcome-sub">Cerco sul web e su Reddit, valuto i contenuti che trovo e ti preparo spunti di marketing.</p>
+          <p className="welcome-sub">Cerco sul web e su Reddit, faccio la radiografia dei siti dei competitor, valuto i contenuti che trovo e ti preparo spunti di marketing.</p>
           {composer}
           <div className="suggestions">
             {SUGGESTIONS.map((s) => (
